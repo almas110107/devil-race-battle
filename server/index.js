@@ -95,7 +95,9 @@ io.on('connection', (socket) => {
     if (room.hostId !== socket.id) return cb?.({ ok: false, error: 'Faqat host boshlashi mumkin' });
     if (room.players.size < 1) return cb?.({ ok: false, error: 'Kamida 1 kishi kerak' });
 
+    console.log(`[start_game] ${room.code} — ${room.players.size} kishi`);
     const started = room.startGame();
+    console.log(`[start_game] natija: ${started}`);
     cb?.({ ok: started, error: started ? null : 'O\'yin boshlanmadi' });
   });
 

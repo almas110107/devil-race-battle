@@ -148,7 +148,12 @@ class GameRoom {
 
   startGame() {
     if (this.state === 'playing') return false;
-    this.generateMap();
+    try {
+      this.generateMap();
+    } catch(e) {
+      console.error('[startGame] generateMap xato:', e);
+      return false;
+    }
     this.traps = [];
     this.rankings = [];
     this.coins = [];
