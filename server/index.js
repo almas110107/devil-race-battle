@@ -95,8 +95,8 @@ io.on('connection', (socket) => {
     if (room.hostId !== socket.id) return cb?.({ ok: false, error: 'Faqat host boshlashi mumkin' });
     if (room.players.size < 1) return cb?.({ ok: false, error: 'Kamida 1 kishi kerak' });
 
-    const ok = room.startGame();
-    cb?.({ ok });
+    const started = room.startGame();
+    cb?.({ ok: started, error: started ? null : 'O\'yin boshlanmadi' });
   });
 
   /* -------------------- Harakat yangilash -------------------- */

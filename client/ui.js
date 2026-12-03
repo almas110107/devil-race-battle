@@ -125,6 +125,7 @@ const GameUI = (() => {
     btnStart.addEventListener('click', () => {
       Socket.emit('start_game', null, (r) => {
         if (r && !r.ok) toast('Xato: ' + (r.error || 'Nomalum'), true);
+        else if (!r) toast('Server bilan aloqa uzildi', true);
       });
     });
 
