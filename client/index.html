@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Devil Race Battle</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.7.5/dist/socket.io.min.js"></script>
+</head>
+<body>
+
+  <!-- ================= BOSH SAHIFA ================= -->
+  <div id="screen-home" class="screen active">
+    <div class="home-box">
+      <h1 class="title">Devil Race Battle</h1>
+      <p class="subtitle">Do'stlaringga tuzoqlar qo'y — birinchi finishga yet, g'olib bo'l!</p>
+
+      <div class="form-group">
+        <label for="inp-name">Ismingiz</label>
+        <input id="inp-name" type="text" maxlength="12" placeholder="Ismingizni kiriting..." autocomplete="off" />
+      </div>
+
+      <button id="btn-create" class="btn btn-primary">Xona yaratish</button>
+
+      <div class="divider">yoki</div>
+
+      <div class="form-group">
+        <label for="inp-code">Xona kodi</label>
+        <input id="inp-code" type="text" maxlength="4" placeholder="ABCD" class="code-input" autocomplete="off" />
+      </div>
+      <button id="btn-join" class="btn btn-secondary">Xonaga kirish</button>
+
+      <p id="home-error" class="error-msg"></p>
+      <p class="hint">Boshqaruv: A/D yoki strelkalar — harakat, W/Space — sakrash, Q — tuzoq menyusi, T — chat</p>
+    </div>
+  </div>
+
+  <!-- ================= LOBBY ================= -->
+  <div id="screen-lobby" class="screen">
+    <div class="lobby-wrap">
+      <div class="lobby-header">
+        <h2>Lobby</h2>
+        <div class="room-code-box">
+          <span>Xona kodi</span>
+          <strong id="lobby-code">----</strong>
+          <button id="btn-copy-code" class="btn-mini">Nusxalash</button>
+        </div>
+      </div>
+
+      <div class="lobby-body">
+        <div class="lobby-players">
+          <h3>O'yinchilar (<span id="lobby-count">0</span>/10)</h3>
+          <ul id="lobby-list"></ul>
+          <div id="lobby-waiting" class="waiting-msg">Do'stlaringizni kuting... kodni ularga yuboring!</div>
+        </div>
+
+        <div class="lobby-chat">
+          <h3>💬 Chat</h3>
+          <div id="lobby-chat-log" class="chat-log"></div>
+          <div class="chat-input-row">
+            <input id="lobby-chat-input" type="text" maxlength="120" placeholder="Xabar yozing..." />
+            <button id="btn-lobby-send">➤</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="lobby-footer">
+        <button id="btn-leave" class="btn btn-danger">Chiqish</button>
+        <button id="btn-start" class="btn btn-primary hidden">O'yinni boshlash!</button>
+        <span id="lobby-host-hint" class="hint">Host o'yinni boshlashini kuting...</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= O'YIN ================= -->
+  <div id="screen-game" class="screen">
+    <div id="game-container"></div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div id="hud-top">
+        <div class="hud-item">Coin: <span id="hud-coins">0</span></div>
+        <div class="hud-item"><span id="hud-rank">-</span></div>
+        <div class="hud-item" id="hud-chaos"></div>
+        <div class="hud-item hud-timer" id="hud-timer"></div>
+      </div>
+      <div id="hud-players"></div>
+      <div id="hud-effects"></div>
+    </div>
+
+    <!-- Countdown -->
+    <div id="countdown" class="hidden">3</div>
+
+    <!-- Trap menyusi -->
+    <div id="trap-menu" class="hidden">
+      <h3>Tuzoqlar (1-6 tanlang)</h3>
+      <div id="trap-list"></div>
+      <p class="hint">Enter — tanlangan joyni qo'yish | Esc — yopish</p>
+    </div>
+
+    <!-- Chat overlay -->
+    <div id="chat-overlay" class="hidden">
+      <div id="chat-log-game" class="chat-log"></div>
+      <div class="chat-input-row">
+        <input id="game-chat-input" type="text" maxlength="120" placeholder="Xabar... (Enter yuborish, T yopish)" />
+      </div>
+    </div>
+
+    <!-- O'lgan holat -->
+    <div id="death-overlay" class="hidden">
+      <h2>O'ldingiz!</h2>
+      <p>Qaytishda... <span id="death-timer">2</span></p>
+    </div>
+
+    <!-- Finish banner -->
+    <div id="finish-banner" class="hidden">
+      <h2 id="finish-text">Finish!</h2>
+    </div>
+  </div>
+
+  <!-- ================= PODYUM ================= -->
+  <div id="screen-podium" class="screen">
+    <div class="podium-box">
+      <h1 class="title">🏆 Natijalar</h1>
+      <div id="podium-stand"></div>
+      <div id="podium-stats"></div>
+      <div class="podium-actions">
+        <button id="btn-rematch" class="btn btn-primary">Rematch</button>
+        <button id="btn-home" class="btn btn-secondary">Bosh sahifa</button>
+      </div>
+      <div id="rematch-status" class="hint">Hamma "Rematch"ni bossa, o'yin qayta boshlanadi</div>
+    </div>
+  </div>
+
+  <script src="socket.js"></script>
+  <script src="ui.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

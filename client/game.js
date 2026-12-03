@@ -1,0 +1,941 @@
+/**
+ * GameEngine — Phaser 3 o'yin sahnasi.
+ * Harakat: client-side fizika, pozitsiya serverga yuboriladi.
+ */
+const GameEngine = (() => {
+
+  const TILE = 32;
+  const TRAP_DEFS = [
+    { key: 'hole',  emoji: '[T]',  name: 'Tuynuk',  price: 50 },
+    { key: 'wall',  emoji: '[W]',  name: 'Devor',   price: 30 },
+    { key: 'fire',  emoji: '[F]',  name: 'Olov',    price: 40 },
+    { key: 'ice',   emoji: '[I]',  name: 'Muz',     price: 35 },
+    { key: 'wind',  emoji: '[>]',  name: 'Shamol',  price: 45 },
+    { key: 'cage',  emoji: '[X]',  name: 'Kapkon',  price: 60 },
+  ];
+
+  let game = null;      // Phaser.Game
+  let scene = null;     // faol Scene
+  let active = false;
+
+  /* ================== SCENE ================== */
+  class RaceScene extends Phaser.Scene {
+    constructor() { super('race'); }
+
+    init() {
+      const d = window.State?.gameData || {};
+      this.mapData = d.map;
+      this.playersData = d.players || [];
+      this.hostId = d.hostId;
+    }
+
+    create() {
+      active = true;
+      scene = this;
+      const M = this.mapData;
+      this.W = M.width * TILE;
+      this.H = M.height * TILE;
+
+      this.createTextures();
+      this.buildWorld();
+      this.buildPlayers();
+      this.buildCoins();
+      this.buildFinish();
+
+      // Kamera
+      this.cameras.main.setBounds(0, -200, this.W, this.H + 200);
+      this.cameras.main.setBackgroundColor('#1a1a2e');
+      this.cameras.main.setZoom(1);
+      if (this.local) this.cameras.main.startFollow(this.local.sprite, true, 0.12, 0.12);
+
+      // Parallaks fon
+      this.bg = this.add.tileSprite(0, 0, this.W, this.H, 'bg-stars').setOrigin(0).setScrollFactor(0.3).setDepth(-10);
+
+      // Kirishlar
+      this.cursors = this.input.keyboard.createCursorKeys();
+      this.keys = this.input.keyboard.addKeys('W,A,S,D,Q,T,ENTER,ESC,ONE,TWO,THREE,FOUR,FIVE,SIX,UP,DOWN,SPACE');
+      this.input.keyboard.disableGlobalCapture();
+
+      // Ghost preview (tuzoq qo'yish)
+      this.ghostPreview = this.add.rectangle(0, 0, TILE, TILE, 0xff4757, 0.35)
+        .setDepth(20).setVisible(false).setStrokeStyle(2, 0xff4757);
+
+      // Timerlar
+      this.moveTimer = 0;
+      this.selectedTrap = null;
+      this.trapBodies = new Map();   // trapId -> {zones, tiles}
+      this.remotePlayers = new Map();
+      this.finishStarted = false;
+      this.startTime = this.time.now + 3200; // countdowndan keyin
+      this.canControl = false;
+
+      // Countdown
+      this.runCountdown();
+
+      // Qorong'ilik (darkness chaos) — spotlight
+      this.darkMask = this.add.image(0, 0, 'vignette')
+        .setScrollFactor(0).setDepth(15).setVisible(false);
+
+      // HUD
+      document.getElementById('hud').classList.remove('hidden');
+
+      // Socket listenerlar
+      this.bindSockets();
+
+      // Fizika sozlamalari
+      this.physics.world.gravity.y = 1400;
+      this.physics.world.setBounds(0, -200, this.W, this.H + 200);
+    }
+
+    /* ---------- Teksturalar (kod bilan chizamiz) ---------- */
+    createTextures() {
+      const g = this.make.graphics({ add: false });
+
+      // Zamin
+      g.fillStyle(0x3a7d44); g.fillRect(0, 0, 32, 32);
+      g.fillStyle(0x2d6236); g.fillRect(0, 0, 32, 6);
+      g.fillStyle(0x4a9d56); g.fillRect(0, 6, 32, 3);
+      g.generateTexture('tile-ground', 32, 32); g.clear();
+
+      // Platform
+      g.fillStyle(0x8b5a2b); g.fillRect(0, 0, 32, 14);
+      g.fillStyle(0xa9713a); g.fillRect(0, 0, 32, 4);
+      g.generateTexture('tile-platform', 32, 14); g.clear();
+
+      // Spike
+      g.fillStyle(0x888899);
+      g.fillTriangle(0, 32, 16, 4, 32, 32);
+      g.fillTriangle(0, 32, 16, 12, 16, 32);
+      g.generateTexture('tile-spike', 32, 32); g.clear();
+
+      // Lava
+      g.fillStyle(0xd63b1f); g.fillRect(0, 8, 32, 24);
+      g.fillStyle(0xff7f27); g.fillRect(0, 8, 32, 6);
+      g.generateTexture('tile-lava', 32, 32); g.clear();
+
+      // Player sprite
+      g.fillStyle(0xff4757); g.fillRect(4, 4, 24, 24);
+      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
+      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
+      g.generateTexture('player-red', 32, 32); g.clear();
+      g.fillStyle(0x2ed573); g.fillRect(4, 4, 24, 24);
+      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
+      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
+      g.generateTexture('player-green', 32, 32); g.clear();
+      g.fillStyle(0xffa502); g.fillRect(4, 4, 24, 24);
+      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
+      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
+      g.generateTexture('player-orange', 32, 32); g.clear();
+      g.fillStyle(0x3742fa); g.fillRect(4, 4, 24, 24);
+      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
+      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
+      g.generateTexture('player-blue', 32, 32); g.clear();
+      g.fillStyle(0xa55eea); g.fillRect(4, 4, 24, 24);
+      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
+      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
+      g.generateTexture('player-purple', 32, 32); g.clear();
+
+      // Coin
+      g.fillStyle(0xffd700); g.fillCircle(10, 10, 9);
+      g.fillStyle(0xffec8b); g.fillCircle(10, 10, 5);
+      g.generateTexture('coin', 20, 20); g.clear();
+
+      // Yulduzli fon
+      g.fillStyle(0x26264d); g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 130; i++) {
+        g.fillStyle(Math.random() > 0.5 ? 0x3a3a6e : 0x44447e, 0.8);
+        g.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+      }
+      g.generateTexture('bg-stars', 512, 512); g.clear();
+
+      // Tuzoq/zonalar
+      g.fillStyle(0xff4757, 1); g.fillRect(0, 0, 64, 64);
+      g.generateTexture('trap-fire', 64, 64); g.clear();
+      g.fillStyle(0x74b9ff, 1); g.fillRect(0, 0, 64, 32);
+      g.generateTexture('trap-ice', 64, 32); g.clear();
+      g.fillStyle(0xa4b0be, 1); g.fillRect(0, 0, 32, 96);
+      g.generateTexture('trap-wall', 32, 96); g.clear();
+
+      // Powerup marka
+      g.fillStyle(0x2ed573); g.fillCircle(12, 12, 11);
+      g.generateTexture('pu-base', 24, 24); g.clear();
+
+      // Darkness chaos uchun vignette (markazi shaffof)
+      const cv = this.textures.createCanvas('vignette', 1400, 1400);
+      const ctx = cv.getContext();
+      const grad = ctx.createRadialGradient(700, 700, 130, 700, 700, 700);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.35, 'rgba(0,0,0,0.35)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.96)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1400, 1400);
+      cv.refresh();
+    }
+
+    /* ---------- Dunyo qurish ---------- */
+    buildWorld() {
+      const M = this.mapData;
+      this.solidGroup = this.physics.add.staticGroup();
+      this.platformGroup = this.physics.add.staticGroup();
+      this.tileBodies = []; // {x, y, sprite, body}
+
+      for (let y = 0; y < M.height; y++) {
+        for (let x = 0; x < M.width; x++) {
+          const t = M.tiles[y][x];
+          if (t === 1) {
+            const s = this.solidGroup.create(x * TILE + 16, y * TILE + 16, 'tile-ground');
+            this.tileBodies.push({ tx: x, ty: y, sprite: s });
+          } else if (t === 2) {
+            const s = this.platformGroup.create(x * TILE + 16, y * TILE + 7, 'tile-platform');
+            s.body.setSize(32, 12);
+            s.body.setOffset(0, 1);
+            this.tileBodies.push({ tx: x, ty: y, sprite: s });
+          } else if (t === 3) {
+            this.add.image(x * TILE + 16, y * TILE + 16, 'tile-spike').setDepth(1);
+            const zone = this.add.zone(x * TILE + 16, y * TILE + 16, 28, 28);
+            this.physics.add.existing(zone, true);
+            this.killZones = this.killZones || [];
+            this.killZones.push(zone);
+          } else if (t === 4) {
+            this.add.image(x * TILE + 16, y * TILE + 16, 'tile-lava').setDepth(1);
+            const zone = this.add.zone(x * TILE + 16, y * TILE + 16, 30, 28);
+            this.physics.add.existing(zone, true);
+            this.killZones = this.killZones || [];
+            this.killZones.push(zone);
+          }
+        }
+      }
+    }
+
+    /* ---------- O'yinchilar ---------- */
+    buildPlayers() {
+      const colors = ['player-red', 'player-green', 'player-orange', 'player-blue', 'player-purple',
+        'player-red', 'player-green', 'player-orange', 'player-blue', 'player-purple'];
+      let i = 0;
+      for (const pd of this.playersData) {
+        const isLocal = pd.id === Socket.id;
+        const sprite = this.physics.add.sprite(pd.x, pd.y, colors[i % colors.length]);
+        sprite.setCollideWorldBounds(true);
+        sprite.setBounce(0.02);
+        sprite.body.setSize(24, 28);
+        sprite.setDepth(5);
+        sprite.nameText = this.add.text(pd.x, pd.y - 34, pd.name, {
+          fontFamily: 'Segoe UI', fontSize: '12px', color: '#fff', stroke: '#000', strokeThickness: 3
+        }).setOrigin(0.5).setDepth(6);
+
+        this.physics.add.collider(sprite, this.solidGroup);
+        this.physics.add.collider(sprite, this.platformGroup);
+
+        // Spike/lava zonalar
+        if (this.killZones) {
+          this.killZones.forEach(z => {
+            this.physics.add.overlap(sprite, z, (spr) => {
+              if (isLocal) this.localDied();
+            });
+          });
+        }
+
+        if (isLocal) {
+          this.local = { sprite, id: pd.id, data: pd, coins: 0, effects: { shield: false, speed: 0, ghost: 0, magnet: 0 } };
+        } else {
+          sprite.body.setAllowGravity(false);
+          sprite.body.setImmovable(true);
+          this.remotePlayers.set(pd.id, { sprite, target: { x: pd.x, y: pd.y }, data: pd });
+        }
+        i++;
+      }
+    }
+
+    /* ---------- Coinlar ---------- */
+    buildCoins() {
+      this.coinSprites = new Map();
+      const M = this.mapData;
+      const float = (s) => this.tweens.add({ targets: s, y: s.y - 5, duration: 700, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+      this.mapData.coins = [];
+      M.coinSpots.forEach((spot, i) => {
+        const id = 'c' + i;
+        const wx = spot.x * TILE + 16, wy = spot.y * TILE + 16;
+        const s = this.add.image(wx, wy, 'coin').setDepth(3);
+        const zone = this.add.zone(wx, wy, 36, 36);
+        this.physics.add.existing(zone, true);
+        zone.coinId = id; zone.visible = false;
+        if (this.local) {
+          this.physics.add.overlap(this.local.sprite, zone, () => this.tryTakeCoin(zone, s));
+          // Magnet: faqat ko'rinish uchun
+        }
+        this.coinSprites.set(id, { sprite: s, zone, taken: false });
+        this.mapData.coins.push({ id, x: spot.x, y: spot.y });
+        float(s);
+      });
+    }
+
+    tryTakeCoin(zone, sprite) {
+      if (!this.coinSprites.has(zone.coinId)) return;
+      const c = this.coinSprites.get(zone.coinId);
+      if (c.taken) return;
+      c.taken = true;
+      c.sprite.setVisible(false);
+      Socket.emit('collect_coin', { coinId: zone.coinId });
+    }
+
+    /* ---------- Finish chizig'i ---------- */
+    buildFinish() {
+      const f = this.mapData.finishLine;
+      const x = f.x * TILE + 16, y = f.y * TILE;
+      this.add.text(x, y - 90, 'FINISH', { fontSize: '20px', color: '#ffd700', fontFamily: 'Segoe UI', stroke: '#000', strokeThickness: 4 })
+        .setOrigin(0.5).setDepth(8);
+      for (let i = 0; i < 4; i++) {
+        this.add.rectangle(x, y - i * 20, 24, 18, i % 2 === 0 ? 0xffffff : 0x111111).setDepth(7);
+      }
+      const zone = this.add.zone(x, y, 40, 300);
+      this.physics.add.existing(zone, true);
+      if (this.local) {
+        this.physics.add.overlap(this.local.sprite, zone, () => this.tryFinish());
+      }
+    }
+
+    tryFinish() {
+      if (this.finishStarted) return;
+      this.finishStarted = true;
+      this.local.sprite.setVelocity(0, 0);
+      Socket.emit('player_finish');
+      // banner game.js player_finished da ko'rsatiladi
+    }
+
+    /* ---------- Countdown ---------- */
+    runCountdown() {
+      const el = document.getElementById('countdown');
+      el.classList.remove('hidden');
+      let n = 3;
+      el.textContent = n;
+      const iv = setInterval(() => {
+        n--;
+        if (n > 0) { el.textContent = n; }
+        else {
+          clearInterval(iv);
+          el.textContent = 'GO!';
+          this.canControl = true;
+          setTimeout(() => el.classList.add('hidden'), 700);
+        }
+      }, 1000);
+    }
+
+    /* ---------- Socket hodisalari ---------- */
+    bindSockets() {
+      // Oldingi scene listenerlarini tozalash
+      if (GameEngine._cleanups) GameEngine._cleanups.forEach(({ event, fn }) => Socket.off(event, fn));
+      GameEngine._cleanups = [];
+      const on = (event, fn) => {
+        const wrapped = (...args) => { if (scene === this && active) fn(...args); };
+        Socket.on(event, wrapped);
+        GameEngine._cleanups.push({ event, fn: wrapped });
+      };
+
+      on('game_state', (data) => this.onGameState(data));
+      on('coin_taken', ({ id, by, coins }) => this.onCoinTaken(id, by, coins));
+      on('coin_respawn', ({ id, x, y }) => this.onCoinRespawn(id, x, y));
+      on('trap_placed', (trap) => this.spawnTrap(trap));
+      on('traps_state', (traps) => this.syncTraps(traps));
+      on('powerup_spawned', (pu) => this.spawnPowerup(pu));
+      on('powerup_taken', ({ id, by, type }) => this.onPowerupTaken(id, by, type));
+      on('player_died', ({ id, respawnIn }) => this.onPlayerDied(id, respawnIn));
+      on('player_respawn', ({ id, x, y }) => this.onPlayerRespawn(id, x, y));
+      on('player_frozen', ({ id, duration }) => this.onPlayerFrozen(id, duration));
+      on('shield_saved', ({ id }) => { if (id === Socket.id) GameUI.toast('Shield qutqardi!'); });
+      on('chaos_event', ({ type, duration }) => this.startChaos(type, duration));
+      on('chaos_end', ({ type }) => this.endChaos(type));
+      on('coin_rain_spawn', (coins) => this.onCoinRain(coins));
+      on('coin_rain_end', ({ ids }) => ids.forEach(id => {
+        const c = this.coinSprites.get(id);
+        if (c) { c.taken = true; c.sprite.setVisible(false); }
+      }));
+      on('player_finished', ({ id, rank, name }) => {
+        const place = rank + '-orin';
+        GameUI.toast(`${name} ${rank}-orin!`);
+        if (id === Socket.id) {
+          const b = document.getElementById('finish-banner');
+          document.getElementById('finish-text').textContent = `Siz ${rank}-orin!`;
+          b.classList.remove('hidden');
+          setTimeout(() => b.classList.add('hidden'), 5000);
+        }
+      });
+    }
+
+    onGameState(data) {
+      if (!active) return;
+      this.serverPlayers = data.players;
+      for (const pd of data.players) {
+        if (pd.id === Socket.id) {
+          this.local.data = pd;
+          this.local.coins = pd.coins;
+          this.updateHud();
+        } else {
+          const rp = this.remotePlayers.get(pd.id);
+          if (rp) { rp.target = { x: pd.x, y: pd.y }; rp.data = pd; }
+        }
+      }
+    }
+
+    onCoinTaken(id, by, coins) {
+      const c = this.coinSprites.get(id);
+      if (c) { c.taken = true; c.sprite.setVisible(false); }
+      if (by === Socket.id) this.local.coins = coins;
+      this.updateHud();
+    }
+
+    onCoinRespawn(id, x, y) {
+      const c = this.coinSprites.get(id);
+      if (c) { c.taken = false; c.sprite.setVisible(true).setPosition(x * TILE + 16, y * TILE + 16); }
+    }
+
+    onCoinRain(coins) {
+      coins.forEach(rc => {
+        if (this.coinSprites.has(rc.id)) return;
+        const wx = rc.x * TILE + 16, wy = rc.y * TILE + 16;
+        const s = this.add.image(wx, wy, 'coin').setDepth(3);
+        const zone = this.add.zone(wx, wy, 36, 36).setVisible(false);
+        this.physics.add.existing(zone, true);
+        zone.coinId = rc.id;
+        if (this.local) this.physics.add.overlap(this.local.sprite, zone, () => this.tryTakeCoin(zone, s));
+        this.coinSprites.set(rc.id, { sprite: s, zone, taken: false });
+        this.tweens.add({ targets: s, y: s.y - 5, duration: 600, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+      });
+    }
+
+    onPowerupTaken(id, by, type) {
+      const pu = this.powerupSprites?.get(id);
+      if (pu) { pu.sprite.destroy(); pu.zone.destroy(); this.powerupSprites.delete(id); }
+      if (by === Socket.id) this.applyPowerup(type);
+    }
+
+    applyPowerup(type) {
+      const eff = this.local.effects;
+      const now = performance.now();
+      if (type === 'shield') { eff.shield = true; GameUI.toast('Shield olindi!'); }
+      if (type === 'speed') { eff.speed = now + 4000; GameUI.toast('Speed! 2x tezlik'); }
+      if (type === 'ghost') { eff.ghost = now + 3000; this.local.sprite.setAlpha(0.5); GameUI.toast('Ghost — tuzoqlardan o\'tasiz'); }
+      if (type === 'magnet') { eff.magnet = now + 5000; GameUI.toast('Magnet — coinlar keladi'); }
+      this.updateHud();
+    }
+
+    onPlayerDied(id, respawnIn) {
+      if (id === Socket.id) {
+        this.canControl = false;
+        this.local.sprite.setTint(0x555555);
+        const ov = document.getElementById('death-overlay');
+        ov.classList.remove('hidden');
+        let n = Math.ceil(respawnIn / 1000);
+        const tEl = document.getElementById('death-timer');
+        tEl.textContent = n;
+        const iv = setInterval(() => { n--; if (n <= 0) { clearInterval(iv); } else tEl.textContent = n; }, 1000);
+        setTimeout(() => ov.classList.add('hidden'), respawnIn);
+      } else {
+        const rp = this.remotePlayers.get(id);
+        if (rp) { rp.sprite.setTint(0x555555); rp.data.dead = true; }
+      }
+    }
+
+    onPlayerRespawn(id, x, y) {
+      if (id === Socket.id) {
+        this.local.sprite.clearTint();
+        this.local.sprite.setPosition(x, y - 40);
+        this.local.sprite.setVelocity(0, 0);
+        this.canControl = true;
+        this.localDead = false;
+        this.finishStarted = false;
+      } else {
+        const rp = this.remotePlayers.get(id);
+        if (rp) { rp.sprite.clearTint(); rp.sprite.setPosition(x, y - 40); rp.data.dead = false; }
+      }
+    }
+
+    onPlayerFrozen(id, duration) {
+      if (id === Socket.id) {
+        this.frozenUntil = performance.now() + duration;
+        this.local.sprite.setTint(0x74b9ff);
+        setTimeout(() => this.local.sprite.clearTint(), duration);
+        GameUI.toast('Kapkonga tushdingiz! 3 soniya...', true);
+      }
+    }
+
+    /* ---------- Tuzoqlar ---------- */
+    spawnTrap(trap) {
+      const id = trap.id;
+      const px = trap.x, py = trap.y;
+      const entry = { def: trap, zones: [], sprites: [], tiles: [] };
+      const owner = trap.owner === Socket.id ? 'siz' : (this.serverPlayers?.find(p => p.id === trap.owner)?.name || '?');
+      if (trap.owner !== Socket.id) GameUI.toast(`${owner} tuzoq qo'ydi: ${this.trapEmoji(trap.type)}`);
+
+      if (trap.type === 'hole') {
+        // 2x1 zamin yo'qoladi
+        const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
+        for (const tb of this.tileBodies) {
+          if (tb.ty === ty && (tb.tx === tx || tb.tx === tx + 1) && tb.sprite.texture.key === 'tile-ground') {
+            tb.sprite.destroy();
+            tb.destroyed = true;
+            entry.tiles.push(tb);
+          }
+        }
+        this.tileBodies = this.tileBodies.filter(t => !t.destroyed);
+        const visual = this.add.rectangle(tx * TILE + TILE, ty * TILE + 16, TILE * 2, TILE, 0x000000, 0.75).setDepth(2);
+        entry.sprites.push(visual);
+      }
+
+      if (trap.type === 'wall') {
+        const wall = this.add.rectangle(px, py - 48, 32, 96, 0xa4b0be).setDepth(4);
+        this.physics.add.existing(wall, true);
+        // barcha o'yinchilar devorga uriladi
+        for (const p of [this.local, ...this.remotePlayers.values()]) {
+          if (p) this.physics.add.collider(p.sprite, wall);
+        }
+        entry.sprites.push(wall);
+        setTimeout(() => {
+          wall.destroy();
+          this.trapBodies.delete(id);
+        }, trap.duration);
+      }
+
+      if (trap.type === 'fire') {
+        const zone = this.add.zone(px, py, 60, 60);
+        this.physics.add.existing(zone, true);
+        const visual = this.add.sprite(px, py, 'trap-fire').setDepth(3).setAlpha(0.85);
+        this.tweens.add({ targets: visual, alpha: 0.55, duration: 350, yoyo: true, repeat: -1 });
+        this.physics.add.overlap(this.local.sprite, zone, () => this.hitFire(id));
+        entry.zones.push(zone); entry.sprites.push(visual);
+      }
+
+      if (trap.type === 'ice') {
+        const zone = this.add.zone(px, py, 64, 32);
+        this.physics.add.existing(zone, true);
+        const visual = this.add.sprite(px, py, 'trap-ice').setDepth(2).setAlpha(0.55);
+        this.physics.add.overlap(this.local.sprite, zone, () => { this.onIce = true; });
+        entry.zones.push(zone); entry.sprites.push(visual);
+      }
+
+      if (trap.type === 'wind') {
+        const zone = this.add.zone(px, py, 56, 90);
+        this.physics.add.existing(zone, true);
+        const visual = this.add.text(px, py, '~', { fontSize: '40px', color: '#74b9ff' }).setOrigin(0.5).setDepth(3);
+        this.tweens.add({ targets: visual, rotation: Math.PI * 2, duration: 2000, repeat: -1 });
+        this.physics.add.overlap(this.local.sprite, zone, () => this.hitWind(id));
+        entry.zones.push(zone); entry.sprites.push(visual);
+      }
+
+      if (trap.type === 'cage') {
+        const zone = this.add.zone(px, py, 40, 40);
+        this.physics.add.existing(zone, true);
+        const visual = this.add.text(px, py, '[X]', { fontSize: '30px', color: '#ff4757' }).setOrigin(0.5).setDepth(3);
+        this.physics.add.overlap(this.local.sprite, zone, () => this.hitCage(id));
+        entry.zones.push(zone); entry.sprites.push(visual);
+      }
+
+      this.trapBodies.set(id, entry);
+    }
+
+    trapEmoji(type) {
+      return { hole: '[T]', wall: '[W]', fire: '[F]', ice: '[I]', wind: '[>]', cage: '[X]' }[type] || '[?]';
+    }
+
+    hitFire(trapId) {
+      if (this.local.effects.shield) { Socket.emit('trap_effect', { trapId, effect: 'fire' }); return; }
+      if (performance.now() < this.local.effects.ghost) return;
+      this.localDied();
+      Socket.emit('trap_effect', { trapId, effect: 'fire' });
+    }
+    hitWind(trapId) {
+      Socket.emit('trap_effect', { trapId, effect: 'wind' });
+      const e = this.trapBodies.get(trapId);
+      if (e) { e.zones.forEach(z => z.destroy()); e.sprites.forEach(s => s.destroy()); this.trapBodies.delete(trapId); }
+    }
+    hitCage(trapId) {
+      Socket.emit('trap_effect', { trapId, effect: 'cage' });
+      const e = this.trapBodies.get(trapId);
+      if (e) { e.zones.forEach(z => z.destroy()); e.sprites.forEach(s => s.destroy()); this.trapBodies.delete(trapId); }
+    }
+
+    syncTraps(traps) {
+      // Serverdagi aktiv tuzoqlar bilan sinxron (muddati o'tganlar o'chiriladi)
+      const activeIds = new Set(traps.map(t => t.id));
+      for (const [id, entry] of this.trapBodies) {
+        if (!activeIds.has(id)) {
+          if (entry.def.type === 'hole') {
+            // Tuynuk joyida zamin tiklanadi (o'yin davomida qayta quramiz)
+            entry.sprites.forEach(s => s.destroy());
+          } else {
+            entry.zones?.forEach(z => z.destroy());
+            entry.sprites.forEach(s => s.destroy());
+          }
+          this.trapBodies.delete(id);
+        }
+      }
+    }
+
+    /* ---------- Power-uplar ---------- */
+    spawnPowerup(pu) {
+      this.powerupSprites = this.powerupSprites || new Map();
+      const emojis = { shield: '[S]', speed: '[+]', ghost: '[G]', magnet: '[M]' };
+      const s = this.add.text(pu.x * TILE + 16, pu.y * TILE + 16, emojis[pu.type] || '[?]', { fontSize: '22px' })
+        .setOrigin(0.5).setDepth(4);
+      this.tweens.add({ targets: s, y: s.y - 8, duration: 800, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+      const zone = this.add.zone(pu.x * TILE + 16, pu.y * TILE + 16, 40, 40);
+      this.physics.add.existing(zone, true);
+      if (this.local) {
+        this.physics.add.overlap(this.local.sprite, zone, () => {
+          if (!this.powerupSprites.has(pu.id)) return;
+          this.powerupSprites.delete(pu.id);
+          s.destroy(); zone.destroy();
+          Socket.emit('collect_powerup', { puId: pu.id });
+        });
+      }
+      this.powerupSprites.set(pu.id, { sprite: s, zone });
+    }
+
+    /* ---------- Chaos ---------- */
+    startChaos(type, duration) {
+      this.chaos = { type, until: performance.now() + duration };
+      const names = {
+        flip: 'FLIP — harakat teskari!',
+        low_gravity: 'LOW GRAVITY — uchish vaqti!',
+        coin_rain: 'COIN RAIN — oltin yomg\'iri!',
+        darkness: 'DARKNESS — qorong\'ilik!',
+        speed_rush: 'SPEED RUSH — 3x tezlik!',
+      };
+      GameUI.toast('! ' + (names[type] || type), true);
+      const hudChaos = document.getElementById('hud-chaos');
+      hudChaos.textContent = '⚠️ ' + (names[type] || type);
+      setTimeout(() => { hudChaos.textContent = ''; }, duration);
+
+      if (type === 'darkness') this.darkMask.setVisible(true);
+      if (type === 'low_gravity') this.physics.world.gravity.y = 500;
+      if (type === 'flip') this.flipActive = true;
+      if (type === 'speed_rush') this.speedRush = true;
+    }
+
+    endChaos(type) {
+      if (!this.chaos) return;
+      this.chaos = null;
+      this.flipActive = false;
+      this.speedRush = false;
+      this.physics.world.gravity.y = 1400;
+      this.darkMask.setVisible(false);
+    }
+
+    /* ---------- O'lim (lokal) ---------- */
+    localDied() {
+      if (this.localDead || this.local.data?.finished) return;
+      this.localDead = true;
+      Socket.emit('player_died', { x: this.local.sprite.x, y: this.local.sprite.y });
+    }
+
+    /* ---------- HUD ---------- */
+    updateHud() {
+      const coinsEl = document.getElementById('hud-coins');
+      if (coinsEl) coinsEl.textContent = this.local.coins;
+      const rankEl = document.getElementById('hud-rank');
+      if (rankEl && this.local.data) rankEl.textContent = this.local.data.rank ? this.local.data.rank + '-orin' : (this.local.data.finished ? 'Finish' : '-');
+
+      // Effekt belgilari
+      const effEl = document.getElementById('hud-effects');
+      const now = performance.now();
+      const parts = [];
+      if (this.local.effects.shield) parts.push('Shield');
+      if (this.local.effects.speed > now) parts.push('Speed ' + Math.ceil((this.local.effects.speed - now) / 1000) + 's');
+      if (this.local.effects.ghost > now) parts.push('Ghost ' + Math.ceil((this.local.effects.ghost - now) / 1000) + 's');
+      if (this.local.effects.magnet > now) parts.push('Magnet ' + Math.ceil((this.local.effects.magnet - now) / 1000) + 's');
+      if (effEl) effEl.innerHTML = parts.map(p => `<div class="hud-effect">${p}</div>`).join('');
+
+      // O'yinchilar paneli
+      const playersEl = document.getElementById('hud-players');
+      if (playersEl && this.serverPlayers) {
+        playersEl.innerHTML = this.serverPlayers.map(p => {
+          const dist = p.finished ? 'FINISH' : Math.max(0, Math.round((this.mapData.finishLine.x * TILE - p.x) / TILE)) + 'm';
+          return `<div class="hp-row${p.dead ? ' dead' : ''}">${p.name}${p.rank ? (' ' + (p.rank + '-orin')) : ''}<span class="hp-dist">${dist}</span></div>`;
+        }).join('');
+      }
+    }
+
+    /* ---------- Asosiy tsikl ---------- */
+    update(time, delta) {
+      if (!active || !this.local) return;
+      const spr = this.local.sprite;
+      const now = performance.now();
+
+      // Ghost tugadi
+      if (this.local.effects.ghost < now && spr.alpha < 1) spr.setAlpha(1);
+
+      // Freeze holati
+      const frozen = this.frozenUntil > now;
+
+      // Nazorat
+      let speed = 260;
+      if (this.local.effects.speed > now) speed *= 2;
+      if (this.speedRush) speed *= 1.6;
+      if (this.chaos?.type === 'low_gravity') speed *= 0.7;
+
+      let left = this.cursors.left.isDown || this.keys.A.isDown;
+      let right = this.cursors.right.isDown || this.keys.D.isDown;
+      if (this.flipActive) { [left, right] = [right, left]; }
+
+      if (this.canControl && !frozen && !this.local.data?.finished) {
+        const onIce = this.onIce;
+        const accel = onIce ? 500 : 2200;   // px/s^2 (muzda sekinroq tezlanadi)
+        const damp = onIce ? 0.2 : 14;     // sirpanish
+
+        if (left && !right) {
+          const target = -speed;
+          spr.body.velocity.x = Phaser.Math.Linear(spr.body.velocity.x, target, Math.min(1, accel / 1600));
+          spr.setFlipX(true);
+        } else if (right && !left) {
+          const target = speed;
+          spr.body.velocity.x = Phaser.Math.Linear(spr.body.velocity.x, target, Math.min(1, accel / 1600));
+          spr.setFlipX(false);
+        } else if (spr.body.blocked.down || spr.body.onFloor()) {
+          // faqat yerda sekinlaymiz (havoda inersiya saqlanadi)
+          spr.body.velocity.x *= Math.max(0, 1 - (damp * delta) / 1000);
+        }
+
+        // Sakrash
+        const canJump = spr.body.blocked.down || spr.body.touching.down || spr.body.onFloor();
+        if (canJump && (this.cursors.up.isDown || this.keys.W.isDown || this.keys.SPACE.isDown)) {
+          let jumpV = -560;
+          if (this.chaos?.type === 'low_gravity') jumpV = -460;
+          spr.setVelocityY(jumpV);
+        }
+      }
+      this.onIce = false;
+
+      // Nomlar
+      spr.nameText.setPosition(spr.x, spr.y - 34);
+
+      // Uzoq o'yinchilarni silliq olib borish
+      this.remotePlayers.forEach((rp) => {
+        const t = rp.target;
+        rp.sprite.x += (t.x - rp.sprite.x) * Math.min(1, 10 * delta / 1000);
+        rp.sprite.y += (t.y - rp.sprite.y) * Math.min(1, 10 * delta / 1000);
+        if (rp.sprite.x < t.x) rp.sprite.setFlipX(false); else rp.sprite.setFlipX(true);
+        rp.sprite.nameText.setPosition(rp.sprite.x, rp.sprite.y - 34);
+      });
+
+      // Magnet — yaqin coinlarni tortish (vizual)
+      if (this.local.effects.magnet > now) {
+        this.coinSprites.forEach((c) => {
+          if (c.taken) return;
+          const dx = spr.x - c.sprite.x, dy = spr.y - c.sprite.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 220) {
+            c.sprite.x += dx / d * 6;
+            c.sprite.y += dy / d * 6;
+            c.zone.body.reset(c.sprite.x, c.sprite.y);
+          }
+        });
+      }
+
+      // Qorong'ilikda spotlight — o'yinchi atrofi ko'rinadi
+      if (this.darkMask.visible) {
+        this.darkMask.setPosition(
+          spr.x - this.cameras.main.scrollX,
+          spr.y - this.cameras.main.scrollY
+        );
+      }
+
+      // Vaqt (HUD)
+      if (this.canControl && this.local.data && !this.local.data.finished) {
+        const el = Math.max(0, Math.floor((time - this.startTime) / 1000));
+        const tEl = document.getElementById('hud-timer');
+        if (tEl && el !== this._lastShownSec) {
+          this._lastShownSec = el;
+          tEl.textContent = '⏱ ' + Math.floor(el / 60) + ':' + String(el % 60).padStart(2, '0');
+        }
+      }
+
+      // Serverga pozitsiya (20 Hz)
+      this.moveTimer += delta;
+      if (this.moveTimer > 50) {
+        this.moveTimer = 0;
+        if (this.canControl) {
+          Socket.emit('player_move', {
+            x: spr.x, y: spr.y,
+            vx: spr.body.velocity.x, vy: spr.body.velocity.y,
+            dir: spr.body.velocity.x < 0 ? -1 : 1,
+          });
+        }
+      }
+
+      // Pochta: botqoq ostiga tushsa — o'lim
+      if (spr.y > this.H + 100) this.localDied();
+    }
+  }
+
+  /* ================== Tuzoq menyusi (DOM) ================== */
+  function initTrapMenu(engine) {
+    const menu = document.getElementById('trap-menu');
+    const list = document.getElementById('trap-list');
+    let selected = 0;
+
+    function render(coins) {
+      list.innerHTML = '';
+      TRAP_DEFS.forEach((t, i) => {
+        const div = document.createElement('div');
+        div.className = 'trap-item' + (i === selected ? ' selected' : '') + (coins < t.price ? ' disabled' : '');
+        div.innerHTML = `<div class="t-emoji">${t.emoji}</div><div class="t-name">${t.name}</div><div class="t-price">${t.price} coin</div>`;
+        div.addEventListener('click', () => { selected = i; render(coins); });
+        list.appendChild(div);
+      });
+    }
+    render(0);
+
+    document.addEventListener('keydown', (e) => {
+      if (!active) return;
+      if (e.target && e.target.tagName === 'INPUT') return;
+      const key = e.key.toLowerCase();
+
+      if (key === 'q') {
+        menu.classList.toggle('hidden');
+        if (!menu.classList.contains('hidden')) {
+          render(scene?.local?.coins || 0);
+          refreshPreview();
+        } else {
+          scene.ghostPreview.setVisible(false);
+        }
+      }
+      if (!menu.classList.contains('hidden')) {
+        const nums = ['1','2','3','4','5','6'];
+        if (nums.includes(e.key)) {
+          selected = parseInt(e.key) - 1;
+          render(scene?.local?.coins || 0);
+          refreshPreview();
+        }
+        if (e.key === 'Escape') {
+          menu.classList.add('hidden');
+          scene.ghostPreview.setVisible(false);
+        }
+      }
+    });
+
+    function refreshPreview() {
+      if (scene) {
+        const p = scene.local;
+        const def = TRAP_DEFS[selected];
+        scene.ghostPreview.setVisible(true);
+        scene.ghostPreview.setPosition(p.sprite.x + (p.sprite.flipX ? -70 : 70), p.sprite.y + 16);
+        scene.ghostPreview.setSize(def.key === 'wall' ? 32 : 64, def.key === 'wall' ? 96 : 32);
+      }
+    }
+
+    // Preview har kadrda yangilanadi
+    setInterval(() => {
+      if (!active || !scene) return;
+      if (!menu.classList.contains('hidden')) {
+        refreshPreview();
+      }
+    }, 100);
+
+    // Enter — joylash
+    document.addEventListener('keydown', (e) => {
+      if (!active || !scene) return;
+      if (e.target && e.target.tagName === 'INPUT') return;
+      if (e.key === 'Enter' && !menu.classList.contains('hidden')) {
+        const p = scene.local;
+        const def = TRAP_DEFS[selected];
+        if ((p.coins || 0) < def.price) {
+          GameUI.toast(`${def.price} coin kerak! Sizda ${p.coins}`, true);
+          return;
+        }
+        const px = scene.ghostPreview.x, py = scene.ghostPreview.y;
+        Socket.emit('place_trap', { type: def.key, x: px, y: py }, (res) => {
+          if (res && !res.ok) GameUI.toast('❌ ' + res.error, true);
+          else {
+            GameUI.toast(`${def.emoji} ${def.name} qo'yildi!`);
+            render(p.coins);
+          }
+        });
+      }
+    });
+
+    return { refreshCoins: (coins) => { if (!menu.classList.contains('hidden')) render(coins); } };
+  }
+
+  /* ================== Chat (o'yin ichida) ================== */
+  function initGameChat() {
+    const overlay = document.getElementById('chat-overlay');
+    const input = document.getElementById('game-chat-input');
+    const log = document.getElementById('chat-log-game');
+
+    document.addEventListener('keydown', (e) => {
+      if (!active) return;
+      if (e.key.toLowerCase() === 't' && document.activeElement !== input) {
+        e.preventDefault();
+        overlay.classList.remove('hidden');
+        input.focus();
+      }
+      if (e.key === 'Escape' && document.activeElement === input) {
+        overlay.classList.add('hidden');
+        input.blur();
+      }
+    });
+
+    input.addEventListener('keydown', (e => {
+      if (e.key === 'Enter') {
+        const text = input.value.trim();
+        if (text) Socket.emit('chat_msg', { text });
+        input.value = '';
+        overlay.classList.add('hidden');
+        input.blur();
+      }
+      e.stopPropagation();
+    })());
+
+    Socket.on('chat_msg', ({ name, text }) => {
+      const d = document.createElement('div');
+      d.innerHTML = `<span class="chat-name">${GameUI.escHtml(name)}:</span> ${GameUI.escHtml(text)}`;
+      log.appendChild(d);
+      while (log.children.length > 8) log.firstChild.remove();
+      setTimeout(() => d.remove(), 12000);
+    });
+  }
+
+  /* ================== Public ================== */
+  let trapMenuRef = null;
+
+  function launch(data) {
+    // HUD reset
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('death-overlay').classList.add('hidden');
+    document.getElementById('finish-banner').classList.add('hidden');
+    document.getElementById('chat-log-game').innerHTML = '';
+
+    if (game) { game.destroy(true); game = null; }
+
+    game = new Phaser.Game({
+      type: Phaser.AUTO,
+      parent: 'game-container',
+      width: window.innerWidth,
+      height: window.innerHeight,
+      backgroundColor: '#1a1a2e',
+      physics: { default: 'arcade', arcade: { gravity: { y: 1400 }, debug: false } },
+      scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_BOTH },
+      scene: [RaceScene],
+    });
+    window.State.gameData = data;
+    if (!trapMenuRef) {
+      trapMenuRef = initTrapMenu();
+      initGameChat();
+    }
+    active = true;
+
+    // coin o'zgarishida menyuni yangilash
+    setInterval(() => {
+      if (active && scene) trapMenuRef.refreshCoins(scene.local?.coins || 0);
+    }, 1000);
+  }
+
+  function stop() {
+    active = false;
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('trap-menu').classList.add('hidden');
+    document.getElementById('chat-overlay').classList.add('hidden');
+    if (game) { game.destroy(true); game = null; }
+  }
+
+  return { launch, stop };
+})();
