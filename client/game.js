@@ -24,7 +24,7 @@ const GameEngine = (() => {
 
     init() {
       const d = window.State?.gameData || {};
-      this.mapData = d.map;
+      this.mapData = d.map || { width: 100, height: 20, tileSize: 32, tiles: [], spawnPoints: [{x:1,y:17}], finishLine: {x:97,y:16}, coinSpots: [] };
       this.playersData = d.players || [];
       this.hostId = d.hostId;
     }
@@ -874,7 +874,7 @@ const GameEngine = (() => {
       }
     });
 
-    input.addEventListener('keydown', (e => {
+    input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         const text = input.value.trim();
         if (text) Socket.emit('chat_msg', { text });
@@ -883,7 +883,7 @@ const GameEngine = (() => {
         input.blur();
       }
       e.stopPropagation();
-    })());
+    });
 
     Socket.on('chat_msg', ({ name, text }) => {
       const d = document.createElement('div');
@@ -904,7 +904,10 @@ const GameEngine = (() => {
     document.getElementById('finish-banner').classList.add('hidden');
     document.getElementById('chat-log-game').innerHTML = '';
 
-    if (game) { game.destroy(true); game = null; }
+    if (game) { game.destroy(true); game = null; scene = null; }
+
+    // Avval ma'lumotni saqlaymiz, keyin Phaser'ni ishga tushiramiz
+    window.State.gameData = data;
 
     game = new Phaser.Game({
       type: Phaser.AUTO,
@@ -916,7 +919,6 @@ const GameEngine = (() => {
       scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_BOTH },
       scene: [RaceScene],
     });
-    window.State.gameData = data;
     if (!trapMenuRef) {
       trapMenuRef = initTrapMenu();
       initGameChat();
