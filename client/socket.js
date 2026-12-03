@@ -27,18 +27,22 @@ const Socket = (() => {
 
   function connect() {
     if (socket) return socket;
-    // Server prod'da bir xil host, dev'da localhost:3000
     const url = window.location.protocol === 'file:'
       ? 'http://localhost:3000'
       : window.location.origin;
     socket = io(url, { transports: ['websocket', 'polling'] });
+
+    // Oldin ro'yxatdan o'tgan listenerlarni socket'ga ulash
+    for (const [event, fns] of Object.entries(listeners)) {
+      fns.forEach(fn => socket.on(event, fn));
+    }
 
     socket.on('connect', () => {
       console.log('[Socket] Ulandi:', socket.id);
     });
 
     socket.on('connect_error', () => {
-      if (window.GameUI) GameUI.toast('❌ Serverga ulanib bo\'lmadi!', true);
+      if (window.GameUI) GameUI.toast('Serverga ulanib bo\'lmadi!', true);
     });
 
     return socket;
