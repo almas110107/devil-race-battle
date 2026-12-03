@@ -177,7 +177,8 @@ const GameEngine = (() => {
       const M = this.mapData;
       this.solidGroup = this.physics.add.staticGroup();
       this.platformGroup = this.physics.add.staticGroup();
-      this.tileBodies = []; // {x, y, sprite, body}
+      this.tileBodies = [];
+      if (!M.tiles || !M.tiles.length) return; // tiles yo'q bo'lsa chiqib ketamiz
 
       for (let y = 0; y < M.height; y++) {
         for (let x = 0; x < M.width; x++) {
@@ -213,8 +214,11 @@ const GameEngine = (() => {
         'player-red', 'player-green', 'player-orange', 'player-blue', 'player-purple'];
       let i = 0;
       for (const pd of this.playersData) {
+        if (!pd) continue;
         const isLocal = pd.id === Socket.id;
-        const sprite = this.physics.add.sprite(pd.x, pd.y, colors[i % colors.length]);
+        const startX = pd.x || (this.map?.spawnPoints?.[i]?.x * 32) || 50;
+        const startY = pd.y || (this.map?.spawnPoints?.[i]?.y * 32) || 500;
+        const sprite = this.physics.add.sprite(startX, startY, colors[i % colors.length]);
         sprite.setCollideWorldBounds(true);
         sprite.setBounce(0.02);
         sprite.body.setSize(24, 28);
