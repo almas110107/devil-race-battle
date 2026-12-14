@@ -142,27 +142,29 @@ const GameEngine = (() => {
       g.fillStyle(0xff7f27); g.fillRect(0, 8, 32, 6);
       g.generateTexture('tile-lava', 32, 32); g.clear();
 
-      // Player sprite
-      g.fillStyle(0xff4757); g.fillRect(4, 4, 24, 24);
-      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
-      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
-      g.generateTexture('player-red', 32, 32); g.clear();
-      g.fillStyle(0x2ed573); g.fillRect(4, 4, 24, 24);
-      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
-      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
-      g.generateTexture('player-green', 32, 32); g.clear();
-      g.fillStyle(0xffa502); g.fillRect(4, 4, 24, 24);
-      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
-      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
-      g.generateTexture('player-orange', 32, 32); g.clear();
-      g.fillStyle(0x3742fa); g.fillRect(4, 4, 24, 24);
-      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
-      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
-      g.generateTexture('player-blue', 32, 32); g.clear();
-      g.fillStyle(0xa55eea); g.fillRect(4, 4, 24, 24);
-      g.fillStyle(0x1a1a2e); g.fillRect(8, 10, 4, 5); g.fillRect(20, 10, 4, 5);
-      g.fillStyle(0xffffff); g.fillRect(6, 1, 6, 6); g.fillRect(20, 1, 6, 6);
-      g.generateTexture('player-purple', 32, 32); g.clear();
+      // Chibi runner personajlari: yumaloq tana, visor, qo'l-oyoq va rangli forma.
+      const drawRunner = (key, primary, accent) => {
+        g.clear();
+        g.fillStyle(0x111827); g.fillRoundedRect(7, 35, 11, 12, 4); g.fillRoundedRect(22, 35, 11, 12, 4);
+        g.fillStyle(accent); g.fillRoundedRect(5, 42, 14, 5, 2); g.fillRoundedRect(21, 42, 14, 5, 2);
+        g.fillStyle(0x111827); g.fillRoundedRect(1, 17, 8, 21, 4); g.fillRoundedRect(31, 17, 8, 21, 4);
+        g.fillStyle(primary); g.fillRoundedRect(3, 18, 7, 18, 3); g.fillRoundedRect(30, 18, 7, 18, 3);
+        g.fillStyle(0x111827); g.fillRoundedRect(4, 12, 32, 31, 9);
+        g.fillStyle(primary); g.fillRoundedRect(6, 13, 28, 28, 8);
+        g.fillStyle(accent); g.fillRoundedRect(7, 28, 26, 6, 2);
+        g.fillStyle(0x111827); g.fillRoundedRect(7, 1, 26, 23, 9);
+        g.fillStyle(primary); g.fillRoundedRect(9, 3, 22, 19, 7);
+        g.fillStyle(0x172033); g.fillRoundedRect(11, 8, 18, 8, 4);
+        g.fillStyle(0xeafcff); g.fillCircle(16, 12, 2); g.fillCircle(24, 12, 2);
+        g.fillStyle(accent); g.fillRoundedRect(15, 19, 10, 3, 1);
+        g.generateTexture(key, 40, 48);
+      };
+      drawRunner('player-red', 0xff5d73, 0xffc857);
+      drawRunner('player-green', 0x38d996, 0xb7ffcf);
+      drawRunner('player-orange', 0xff9f43, 0xffe08a);
+      drawRunner('player-blue', 0x4f7cff, 0x73e0ff);
+      drawRunner('player-purple', 0xa66cff, 0xf1a8ff);
+      g.clear();
 
       // Coin
       g.fillStyle(0xffd700); g.fillCircle(10, 10, 9);
@@ -177,13 +179,28 @@ const GameEngine = (() => {
       }
       g.generateTexture('bg-stars', 512, 512); g.clear();
 
-      // Tuzoq/zonalar
-      g.fillStyle(0xff4757, 1); g.fillRect(0, 0, 64, 64);
-      g.generateTexture('trap-fire', 64, 64); g.clear();
-      g.fillStyle(0x74b9ff, 1); g.fillRect(0, 0, 64, 32);
-      g.generateTexture('trap-ice', 64, 32); g.clear();
-      g.fillStyle(0xa4b0be, 1); g.fillRect(0, 0, 32, 96);
-      g.generateTexture('trap-wall', 32, 96); g.clear();
+      // O'qilishi oson, yumshoq hitboxli tuzoq teksturalari.
+      g.fillStyle(0xff5533); g.fillTriangle(2, 40, 13, 8, 23, 40); g.fillTriangle(15, 40, 28, 1, 39, 40); g.fillTriangle(30, 40, 40, 12, 48, 40);
+      g.fillStyle(0xffc857); g.fillTriangle(10, 40, 17, 19, 24, 40); g.fillTriangle(25, 40, 30, 14, 36, 40);
+      g.generateTexture('trap-fire', 48, 40); g.clear();
+
+      g.fillStyle(0x50bfff, 0.86); g.fillRoundedRect(0, 4, 64, 14, 7);
+      g.fillStyle(0xdff8ff); g.fillTriangle(8, 12, 16, 0, 23, 13); g.fillTriangle(32, 13, 40, 1, 49, 13);
+      g.fillStyle(0xffffff, 0.7); g.fillRoundedRect(5, 6, 23, 3, 1);
+      g.generateTexture('trap-ice', 64, 20); g.clear();
+
+      g.fillStyle(0x475569); g.fillRoundedRect(0, 0, 28, 72, 4);
+      g.fillStyle(0x94a3b8);
+      for (let row = 0; row < 4; row++) {
+        const offset = row % 2 ? -6 : 1;
+        for (let col = 0; col < 3; col++) g.fillRoundedRect(offset + col * 12, 3 + row * 18, 10, 14, 2);
+      }
+      g.generateTexture('trap-wall', 28, 72); g.clear();
+
+      g.lineStyle(3, 0xffc857, 1); g.strokeCircle(35, 35, 28);
+      g.lineStyle(2, 0xffffff, 0.8); g.strokeCircle(35, 35, 18);
+      g.fillStyle(0xffc857); g.fillCircle(35, 35, 5);
+      g.generateTexture('trap-warning', 70, 70); g.clear();
 
       // Powerup marka
       g.fillStyle(0x2ed573); g.fillCircle(12, 12, 11);
@@ -247,12 +264,14 @@ const GameEngine = (() => {
         const isLocal = pd.id === Socket.id;
         const startX = Number.isFinite(pd.x) ? pd.x : ((this.mapData.spawnPoints?.[i]?.x * TILE) || 50);
         const startY = Number.isFinite(pd.y) ? pd.y : ((this.mapData.spawnPoints?.[i]?.y * TILE) || 500);
+        const shadow = this.add.ellipse(startX, startY + 22, 28, 9, 0x000000, 0.28).setDepth(2);
         const sprite = this.physics.add.sprite(startX, startY, colors[i % colors.length]);
+        sprite.shadow = shadow;
         sprite.setCollideWorldBounds(true);
         sprite.setBounce(0.02);
-        sprite.body.setSize(24, 28);
+        sprite.body.setSize(22, 36);
         sprite.setDepth(5);
-        sprite.nameText = this.add.text(startX, startY - 34, pd.name, {
+        sprite.nameText = this.add.text(startX, startY - 39, pd.name, {
           fontFamily: 'Segoe UI', fontSize: '12px', color: '#fff', stroke: '#000', strokeThickness: 3
         }).setOrigin(0.5).setDepth(6);
 
@@ -275,7 +294,9 @@ const GameEngine = (() => {
         }
 
         if (isLocal) {
-          this.local = { sprite, id: pd.id, data: pd, coins: 0, effects: { shield: false, speed: 0, ghost: 0, magnet: 0 } };
+          sprite.nameText.setColor('#73e0ff').setText(pd.name + ' (SIZ)');
+          sprite.localMarker = this.add.triangle(startX, startY - 56, 0, 0, 10, 0, 5, 8, 0x73e0ff).setOrigin(0.5).setDepth(7);
+          this.local = { sprite, id: pd.id, data: pd, coins: 0, effects: { shield: false, speed: 0, ghost: 0, magnet: 0, invulnerable: 0 } };
         } else {
           sprite.body.setAllowGravity(false);
           sprite.body.setImmovable(true);
@@ -415,7 +436,7 @@ const GameEngine = (() => {
       on('powerup_spawned', (pu) => this.spawnPowerup(pu));
       on('powerup_taken', ({ id, by, type }) => this.onPowerupTaken(id, by, type));
       on('player_died', ({ id, respawnIn }) => this.onPlayerDied(id, respawnIn));
-      on('player_respawn', ({ id, x, y }) => this.onPlayerRespawn(id, x, y));
+      on('player_respawn', ({ id, x, y, invulnerableFor }) => this.onPlayerRespawn(id, x, y, invulnerableFor));
       on('player_frozen', ({ id, duration }) => this.onPlayerFrozen(id, duration));
       on('player_blown', ({ id, x }) => {
         if (id === Socket.id && this.local) {
@@ -439,6 +460,7 @@ const GameEngine = (() => {
         const remote = this.remotePlayers.get(id);
         if (remote) {
           remote.sprite.nameText?.destroy();
+          remote.sprite.shadow?.destroy();
           remote.sprite.destroy();
           this.remotePlayers.delete(id);
         }
@@ -550,11 +572,12 @@ const GameEngine = (() => {
       }
     }
 
-    onPlayerRespawn(id, x, y) {
+    onPlayerRespawn(id, x, y, invulnerableFor = 1600) {
       if (id === Socket.id) {
         this.local.sprite.clearTint();
         this.local.sprite.setPosition(x, y);
         this.local.sprite.setVelocity(0, 0);
+        this.local.effects.invulnerable = performance.now() + invulnerableFor;
         this.canControl = true;
         this.localDead = false;
         this.finishStarted = false;
@@ -577,74 +600,95 @@ const GameEngine = (() => {
     spawnTrap(trap) {
       const id = trap.id;
       const px = trap.x, py = trap.y;
-      const entry = { def: trap, zones: [], sprites: [], tiles: [] };
-      const owner = trap.owner === Socket.id ? 'siz' : (this.serverPlayers?.find(p => p.id === trap.owner)?.name || '?');
+      const entry = { def: trap, zones: [], sprites: [], tiles: [], timers: [], armed: false };
+      const owner = trap.owner === Socket.id ? 'siz' : (this.serverPlayers?.find(p => p.id === trap.owner)?.name || 'raqib');
       if (trap.owner !== Socket.id) GameUI.toast(`${owner} tuzoq qo'ydi: ${this.trapEmoji(trap.type)}`);
 
-      if (trap.type === 'hole') {
-        // 2x1 zamin yo'qoladi
-        const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
-        for (const tb of this.tileBodies) {
-          if (tb.ty === ty && (tb.tx === tx || tb.tx === tx + 1) && tb.sprite.texture.key === 'tile-ground') {
-            tb.sprite.destroy();
-            tb.destroyed = true;
-            entry.tiles.push(tb);
-          }
-        }
-        this.tileBodies = this.tileBodies.filter(t => !t.destroyed);
-        const visual = this.add.rectangle(tx * TILE + TILE, ty * TILE + 16, TILE * 2, TILE, 0x000000, 0.75).setDepth(2);
-        entry.sprites.push(visual);
-      }
-
-      if (trap.type === 'wall') {
-        const wall = this.add.rectangle(px, py - 48, 32, 96, 0xa4b0be).setDepth(4);
-        this.physics.add.existing(wall, true);
-        // barcha o'yinchilar devorga uriladi
-        for (const p of [this.local, ...this.remotePlayers.values()]) {
-          if (p) this.physics.add.collider(p.sprite, wall);
-        }
-        entry.sprites.push(wall);
-        setTimeout(() => {
-          wall.destroy();
-          this.trapBodies.delete(id);
-        }, trap.duration);
-      }
-
-      if (trap.type === 'fire') {
-        const zone = this.add.zone(px, py, 60, 60);
-        this.physics.add.existing(zone, true);
-        const visual = this.add.sprite(px, py, 'trap-fire').setDepth(3).setAlpha(0.85);
-        this.tweens.add({ targets: visual, alpha: 0.55, duration: 350, yoyo: true, repeat: -1 });
-        this.physics.add.overlap(this.local.sprite, zone, () => this.hitFire(id));
-        entry.zones.push(zone); entry.sprites.push(visual);
-      }
-
-      if (trap.type === 'ice') {
-        const zone = this.add.zone(px, py, 64, 32);
-        this.physics.add.existing(zone, true);
-        const visual = this.add.sprite(px, py, 'trap-ice').setDepth(2).setAlpha(0.55);
-        this.physics.add.overlap(this.local.sprite, zone, () => this.hitIce(id));
-        entry.zones.push(zone); entry.sprites.push(visual);
-      }
-
-      if (trap.type === 'wind') {
-        const zone = this.add.zone(px, py, 56, 90);
-        this.physics.add.existing(zone, true);
-        const visual = this.add.text(px, py, '~', { fontSize: '40px', color: '#74b9ff' }).setOrigin(0.5).setDepth(3);
-        this.tweens.add({ targets: visual, rotation: Math.PI * 2, duration: 2000, repeat: -1 });
-        this.physics.add.overlap(this.local.sprite, zone, () => this.hitWind(id));
-        entry.zones.push(zone); entry.sprites.push(visual);
-      }
-
-      if (trap.type === 'cage') {
-        const zone = this.add.zone(px, py, 40, 40);
-        this.physics.add.existing(zone, true);
-        const visual = this.add.text(px, py, '[X]', { fontSize: '30px', color: '#ff4757' }).setOrigin(0.5).setDepth(3);
-        this.physics.add.overlap(this.local.sprite, zone, () => this.hitCage(id));
-        entry.zones.push(zone); entry.sprites.push(visual);
-      }
-
+      const warning = this.add.sprite(px, py - 28, 'trap-warning')
+        .setDepth(8)
+        .setTint(trap.owner === Socket.id ? 0x2ed573 : 0xffc857)
+        .setScale(0.72)
+        .setAlpha(0.85);
+      entry.sprites.push(warning);
+      this.tweens.add({ targets: warning, scale: 1.08, alpha: 0.25, duration: 230, yoyo: true, repeat: -1 });
       this.trapBodies.set(id, entry);
+
+      const activate = () => {
+        if (!this.trapBodies.has(id) || entry.armed) return;
+        entry.armed = true;
+        warning.destroy();
+        entry.sprites = entry.sprites.filter(sprite => sprite !== warning);
+        playTone(280, 0.07, 0.018);
+
+        if (trap.type === 'hole') {
+          const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
+          for (const tb of this.tileBodies) {
+            if (tb.ty === ty && (tb.tx === tx || tb.tx === tx + 1) && tb.sprite.texture.key === 'tile-ground') {
+              tb.sprite.destroy();
+              tb.destroyed = true;
+              entry.tiles.push(tb);
+            }
+          }
+          this.tileBodies = this.tileBodies.filter(tile => !tile.destroyed);
+          const visual = this.add.ellipse(tx * TILE + TILE, py + 4, TILE * 1.8, 16, 0x020617, 0.92)
+            .setStrokeStyle(3, 0x64748b, 0.8).setDepth(2);
+          entry.sprites.push(visual);
+        }
+
+        if (trap.type === 'wall') {
+          const wall = this.physics.add.staticSprite(px, py - 36, 'trap-wall').setDepth(4).setAlpha(0.96);
+          for (const player of [this.local, ...this.remotePlayers.values()]) {
+            if (player) this.physics.add.collider(player.sprite, wall);
+          }
+          entry.sprites.push(wall);
+        }
+
+        if (trap.type === 'fire') {
+          const zone = this.add.zone(px, py - 17, 40, 30);
+          this.physics.add.existing(zone, true);
+          const visual = this.add.sprite(px, py - 20, 'trap-fire').setDepth(3).setAlpha(0.92);
+          this.tweens.add({ targets: visual, scaleY: 1.12, alpha: 0.68, duration: 310, yoyo: true, repeat: -1 });
+          this.physics.add.overlap(this.local.sprite, zone, () => this.hitFire(id));
+          entry.zones.push(zone); entry.sprites.push(visual);
+        }
+
+        if (trap.type === 'ice') {
+          const zone = this.add.zone(px, py - 7, 58, 16);
+          this.physics.add.existing(zone, true);
+          const visual = this.add.sprite(px, py - 8, 'trap-ice').setDepth(2).setAlpha(0.88);
+          this.tweens.add({ targets: visual, alpha: 0.62, duration: 650, yoyo: true, repeat: -1 });
+          this.physics.add.overlap(this.local.sprite, zone, () => this.hitIce(id));
+          entry.zones.push(zone); entry.sprites.push(visual);
+        }
+
+        if (trap.type === 'wind') {
+          const zone = this.add.zone(px, py - 34, 42, 66);
+          this.physics.add.existing(zone, true);
+          const visual = this.add.text(px - 17, py - 45, '>>>', {
+            fontFamily: 'Segoe UI', fontSize: '25px', fontStyle: 'bold', color: '#73e0ff', stroke: '#16324f', strokeThickness: 4,
+          }).setOrigin(0.5).setDepth(3);
+          this.tweens.add({ targets: visual, x: px + 15, alpha: 0.3, duration: 520, repeat: -1 });
+          this.physics.add.overlap(this.local.sprite, zone, () => this.hitWind(id));
+          entry.zones.push(zone); entry.sprites.push(visual);
+        }
+
+        if (trap.type === 'cage') {
+          const zone = this.add.zone(px, py - 10, 34, 22);
+          this.physics.add.existing(zone, true);
+          const visual = this.add.graphics().setDepth(3);
+          visual.fillStyle(0xff5d73, 0.95);
+          visual.fillTriangle(px - 20, py, px - 4, py - 24, px - 1, py);
+          visual.fillTriangle(px + 20, py, px + 4, py - 24, px + 1, py);
+          visual.lineStyle(3, 0xffc857, 1);
+          visual.lineBetween(px - 20, py, px + 20, py);
+          this.physics.add.overlap(this.local.sprite, zone, () => this.hitCage(id));
+          entry.zones.push(zone); entry.sprites.push(visual);
+        }
+      };
+
+      const delay = Math.max(0, (trap.armedAt || trap.placedAt || Date.now()) - Date.now());
+      if (delay === 0) activate();
+      else entry.timers.push(setTimeout(activate, delay));
     }
 
     trapEmoji(type) {
@@ -658,14 +702,19 @@ const GameEngine = (() => {
       setTimeout(() => this.triggeredTraps.delete(trapId), 900);
     }
 
+    isTrapProtected() {
+      const now = performance.now();
+      return now < this.local.effects.ghost || now < this.local.effects.invulnerable;
+    }
+
     hitFire(trapId) {
-      if (performance.now() < this.local.effects.ghost) return;
+      if (this.isTrapProtected()) return;
       this.triggerTrapOnce(trapId, 'fire');
       if (!this.local.effects.shield) this.localDied();
     }
 
     hitIce(trapId) {
-      if (performance.now() < this.local.effects.ghost) return;
+      if (this.isTrapProtected()) return;
       if (this.local.effects.shield) {
         this.triggerTrapOnce(trapId, 'ice');
         return;
@@ -674,12 +723,12 @@ const GameEngine = (() => {
     }
 
     hitWind(trapId) {
-      if (performance.now() < this.local.effects.ghost) return;
+      if (this.isTrapProtected()) return;
       this.triggerTrapOnce(trapId, 'wind');
     }
 
     hitCage(trapId) {
-      if (performance.now() < this.local.effects.ghost) return;
+      if (this.isTrapProtected()) return;
       this.triggerTrapOnce(trapId, 'cage');
     }
 
@@ -690,6 +739,7 @@ const GameEngine = (() => {
       }
       for (const [id, entry] of this.trapBodies) {
         if (!activeIds.has(id)) {
+          entry.timers?.forEach(timer => clearTimeout(timer));
           entry.zones?.forEach(z => z.destroy());
           entry.sprites?.forEach(s => s.destroy());
           if (entry.def.type === 'hole') {
@@ -755,6 +805,8 @@ const GameEngine = (() => {
 
     /* ---------- O'lim (lokal) ---------- */
     localDied() {
+      const invulnerable = this.local.effects.invulnerable > now;
+      if (invulnerable) return;
       if (this.localDead || this.local.data?.finished) return;
       this.localDead = true;
       Socket.emit('player_died', { x: this.local.sprite.x, y: this.local.sprite.y });
@@ -853,16 +905,38 @@ const GameEngine = (() => {
       }
       this.onIce = false;
 
-      // Nomlar
-      spr.nameText.setPosition(spr.x, spr.y - 34);
+      // Runner animatsiyasi: yugurishda yumshoq bob, sakrashda cho'zilish va yer soyasi.
+      const runAmount = Math.min(1, Math.abs(spr.body.velocity.x) / Math.max(1, speed));
+      const localScaleX = grounded ? 1 + runAmount * 0.035 : 0.93;
+      const localScaleY = grounded ? 1 - runAmount * 0.025 : 1.07;
+      spr.scaleX = Phaser.Math.Linear(Math.abs(spr.scaleX), localScaleX, 0.18);
+      spr.scaleY = Phaser.Math.Linear(spr.scaleY, localScaleY, 0.18);
+      spr.rotation = Phaser.Math.Linear(spr.rotation, grounded ? (spr.body.velocity.x / 260) * 0.045 : (spr.body.velocity.x / 260) * 0.09, 0.12);
+      const bob = grounded ? Math.sin(time * 0.022) * 1.2 * runAmount : 0;
+      spr.nameText.setPosition(spr.x, spr.y - 42 + bob);
+      spr.localMarker?.setPosition(spr.x, spr.y - 57 + bob);
+      spr.shadow?.setPosition(spr.x, spr.y + 23).setScale(grounded ? 1 : 0.68, grounded ? 1 : 0.72);
+      if (spr.shadow) spr.shadow.alpha = grounded ? 0.3 : 0.14;
+      const invulnerable = this.local.effects.invulnerable > now;
+      if (invulnerable) spr.setAlpha(Math.sin(time * 0.035) > 0 ? 0.3 : 0.9);
+      else if (ghostActive) spr.setAlpha(0.5);
+      else spr.setAlpha(1);
 
-      // Uzoq o'yinchilarni silliq olib borish
+      // Uzoq o'yinchilarni silliq olib borish va animatsiya qilish
       this.remotePlayers.forEach((rp) => {
         const t = rp.target;
-        rp.sprite.x += (t.x - rp.sprite.x) * Math.min(1, 10 * delta / 1000);
+        const dx = t.x - rp.sprite.x;
+        rp.sprite.x += dx * Math.min(1, 10 * delta / 1000);
         rp.sprite.y += (t.y - rp.sprite.y) * Math.min(1, 10 * delta / 1000);
-        if (rp.sprite.x < t.x) rp.sprite.setFlipX(false); else rp.sprite.setFlipX(true);
-        rp.sprite.nameText.setPosition(rp.sprite.x, rp.sprite.y - 34);
+        if (Math.abs(dx) > 1) rp.sprite.setFlipX(dx < 0);
+        const remoteRun = Math.min(1, Math.abs(rp.data?.vx || dx * 10) / 260);
+        const remoteAir = Math.abs(rp.data?.vy || 0) > 35;
+        rp.sprite.scaleX = Phaser.Math.Linear(Math.abs(rp.sprite.scaleX), remoteAir ? 0.93 : 1 + remoteRun * 0.035, 0.16);
+        rp.sprite.scaleY = Phaser.Math.Linear(rp.sprite.scaleY, remoteAir ? 1.07 : 1 - remoteRun * 0.025, 0.16);
+        rp.sprite.rotation = Phaser.Math.Linear(rp.sprite.rotation, ((rp.data?.vx || 0) / 260) * (remoteAir ? 0.09 : 0.045), 0.12);
+        rp.sprite.nameText.setPosition(rp.sprite.x, rp.sprite.y - 42);
+        rp.sprite.shadow?.setPosition(rp.sprite.x, rp.sprite.y + 23).setScale(remoteAir ? 0.68 : 1, remoteAir ? 0.72 : 1);
+        if (rp.sprite.shadow) rp.sprite.shadow.alpha = remoteAir ? 0.14 : 0.3;
       });
 
       // Magnet — yaqin coinlarni tortish (vizual)

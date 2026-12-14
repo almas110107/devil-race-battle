@@ -88,8 +88,9 @@ class GameRoom {
     const groundHeights = [];
     let height = 2;
     for (let x = 0; x < W; x++) {
-      if (!isSafeColumn(x, 4) && Math.random() < 0.16) {
-        height = Math.max(2, Math.min(4, height + (Math.random() < 0.5 ? -1 : 1)));
+      if (!isSafeColumn(x, 4) && Math.random() < 0.14) {
+        const maxHeight = x < W * 0.45 ? 3 : 4;
+        height = Math.max(2, Math.min(maxHeight, height + (Math.random() < 0.5 ? -1 : 1)));
       }
       if (isSafeColumn(x, 4)) height = 2;
       groundHeights.push(height);
@@ -97,12 +98,13 @@ class GameRoom {
     }
 
     // Sakrab o'tish mumkin bo'lgan 1-2 tilelik chuqurlar.
-    const gapCount = Math.floor(W / 11);
+    const gapCount = Math.floor(W / 10);
     const gapColumns = new Set();
     for (let i = 0; i < gapCount; i++) {
-      const gx = 12 + Math.floor(Math.random() * (W - 24));
-      if (isSafeColumn(gx, 5) || [...gapColumns].some(col => Math.abs(col - gx) < 4)) continue;
-      const gapWidth = 1 + Math.floor(Math.random() * 2);
+      const gx = 14 + Math.floor(Math.random() * (W - 28));
+      if (isSafeColumn(gx, 6) || [...gapColumns].some(col => Math.abs(col - gx) < 5)) continue;
+      const progress = gx / W;
+      const gapWidth = progress < 0.42 ? 1 : (Math.random() < 0.58 ? 1 : 2);
       for (let dx = 0; dx < gapWidth && gx + dx < W - 8; dx++) {
         gapColumns.add(gx + dx);
         for (let y = 0; y < H; y++) tiles[y][gx + dx] = 0;
@@ -123,15 +125,20 @@ class GameRoom {
 
     // Xavflar safe-zone va checkpointlardan uzoqda turadi.
     const hazardCount = Math.floor(W / 7);
+    const hazardColumns = new Set();
     for (let i = 0; i < hazardCount; i++) {
-      const gx = 12 + Math.floor(Math.random() * (W - 24));
-      if (isSafeColumn(gx, 4)) continue;
+      const gx = 14 + Math.floor(Math.random() * (W - 28));
+      const progress = gx / W;
+      if (isSafeColumn(gx, 5) || [...gapColumns].some(col => Math.abs(col - gx) < 3)) continue;
+      if ([...hazardColumns].some(col => Math.abs(col - gx) < 5)) continue;
+      if (progress < 0.28 && Math.random() < 0.5) continue;
       let surface = -1;
       for (let y = 1; y < H; y++) {
         if (tiles[y][gx] === 1) { surface = y - 1; break; }
       }
       if (surface > 3 && tiles[surface][gx] === 0) {
-        tiles[surface][gx] = Math.random() < 0.7 ? 3 : 4;
+        tiles[surface][gx] = Math.random() < 0.78 ? 3 : 4;
+        hazardColumns.add(gx);
       }
     }
 
@@ -259,7 +266,7 @@ class GameRoom {
 
     // Effekt muddatlarini yopish
     for (const p of this.players.values()) {
-      ['speed', 'ghost', 'magnet', 'frozen'].forEach(k => {
+      ['speed', 'ghost', 'magnet', 'frozen', 'invulnerable'].forEach(k => {
         if (p.effects[k] > 0 && p.effects[k] < now) p.effects[k] = 0;
       });
       // Respawn
@@ -269,7 +276,8 @@ class GameRoom {
         p.x = p.spawn.x;
         p.y = p.spawn.y;
         p.vy = 0; p.vx = 0;
-        this.broadcast('player_respawn', { id: p.id, x: p.x, y: p.y });
+        p.effects.invulnerable = now + C.RESPAWN_INVULNERABLE;
+        this.broadcast('player_respawn', { id: p.id, x: p.x, y: p.y, invulnerableFor: C.RESPAWN_INVULNERABLE });
       }
     }
 
@@ -355,8 +363,9 @@ class GameRoom {
       type,
       owner: socketId,
       x: snappedX,
-      y: groundRow * C.TILE_SIZE + C.TILE_SIZE / 2,
+      y: groundRow * C.TILE_SIZE,
       placedAt: Date.now(),
+      armedAt: Date.now() + C.TRAP_ARM_TIME,
       duration: cfg.duration,
     };
     this.traps.push(trap);
@@ -365,7 +374,7 @@ class GameRoom {
   }
 
   trapToClient(t) {
-    return { id: t.id, type: t.type, owner: t.owner, x: t.x, y: t.y, duration: t.duration, placedAt: t.placedAt };
+    return { id: t.id, type: t.type, owner: t.owner, x: t.x, y: t.y, duration: t.duration, placedAt: t.placedAt, armedAt: t.armedAt };
   }
 
   /* --------------------------- O'lim / respawn --------------------------- */
@@ -437,6 +446,7 @@ class GameRoom {
     const p = this.players.get(socketId);
     const trap = this.traps.find(t => t.id === trapId);
     if (!p || !trap || trap.type !== effect || p.dead || p.finished) return;
+    if (Date.now() < trap.armedAt || p.effects.invulnerable > Date.now()) return;
 
     // Shield bo'lsa — himoya, bir marta sarflanadi
     if (p.effects.shield && effect !== 'walk') {

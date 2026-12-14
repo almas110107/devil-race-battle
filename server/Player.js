@@ -39,6 +39,7 @@ class Player {
       ghost: 0,
       magnet: 0,
       frozen: 0,  // kapkon
+      invulnerable: 0,
     };
   }
 
@@ -61,7 +62,7 @@ class Player {
     this.lastTrapAt = 0;
     this.lastMoveAt = Date.now();
     this.checkpointIndex = -1;
-    this.effects = { shield: false, speed: 0, ghost: 0, magnet: 0, frozen: 0 };
+    this.effects = { shield: false, speed: 0, ghost: 0, magnet: 0, frozen: 0, invulnerable: 0 };
   }
 
   /** Broadcast uchun ixcham ko'rinish */

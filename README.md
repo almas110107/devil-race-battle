@@ -70,6 +70,8 @@ devil-race-battle/
 | 5 | **Shamol** | 40 coin | Orqaga 5 tile uchiradi | 1 marta |
 | 6 | **Kapkon** | 45 coin | 3 soniya qamalib qoladi | 1 marta |
 
+Tuzoqlar qo'yilgandan keyin 0.9 soniya ogohlantirish beradi. Hitboxlar ko'rinadigan shakldan kichikroq, shuning uchun sakrab yoki aylanib o'tish mumkin. Respawndan keyin o'yinchi 1.6 soniya himoyalanadi.
+
 ---
 
 ## ⚡ Power-ups (yerda yotadi, tegsang olasan)

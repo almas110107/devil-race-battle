@@ -3,6 +3,7 @@ module.exports = {
   MAX_PLAYERS: 10,
   COIN_VALUE: 10,
   RESPAWN_TIME: 1800,
+  RESPAWN_INVULNERABLE: 1600,
 
   START_DELAY: 3000,
   MATCH_DURATION: 300000,      // 5 daqiqalik maksimal raund
@@ -19,6 +20,7 @@ module.exports = {
   CHECKPOINT_COUNT: 3,
 
   TRAP_COOLDOWN: 1200,
+  TRAP_ARM_TIME: 900,
   MAX_ACTIVE_TRAPS_PER_PLAYER: 4,
   TRAP_SAFE_ZONE_TILES: 7,
   TRAPS: {
