@@ -602,6 +602,22 @@ class GameRoom {
     }
   }
 
+  getSnapshot() {
+    return {
+      state: this.state,
+      map: this.map,
+      players: [...this.players.values()].map(player => player.toState()),
+      hostId: this.hostId,
+      startsAt: this.startedAt,
+      matchEndsAt: this.matchEndsAt,
+      overtimeEndsAt: this.overtimeEndsAt,
+      traps: this.traps.map(trap => this.trapToClient(trap)),
+      coins: this.coins.filter(coin => !coin.taken),
+      powerups: this.powerups.filter(powerup => !powerup.taken),
+      chaos: this.chaos,
+    };
+  }
+
   /* ------------------------------- Utility ------------------------------- */
 
   broadcast(event, data) {

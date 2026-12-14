@@ -15,8 +15,17 @@ const io = new Server(httpServer, {
   transports: ['websocket', 'polling'],
 });
 
-// Statik fayllar (client/)
-app.use(express.static(path.join(__dirname, '../client')));
+// Statik fayllar (client/) — deploydan keyin eski JS keshi multiplayerni buzmasin.
+app.use(express.static(path.join(__dirname, '../client'), {
+  etag: false,
+  setHeaders(res, filePath) {
+    if (/\.(?:html|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    }
+  },
+}));
 
 // Xonalar ro'yxati: roomCode -> GameRoom
 const rooms = new Map();
@@ -100,6 +109,13 @@ io.on('connection', (socket) => {
     const started = room.startGame();
     console.log(`[start_game] natija: ${started}`);
     cb?.({ ok: started, error: started ? null : 'O\'yin boshlanmadi' });
+  });
+
+  /* -------------------- O'yin snapshoti -------------------- */
+  socket.on('get_game_snapshot', (_, cb) => {
+    const room = findRoomBySocket(socket.id);
+    if (!room) return cb?.({ ok: false, error: 'Xonangiz topilmadi' });
+    cb?.({ ok: true, snapshot: room.getSnapshot() });
   });
 
   /* -------------------- Harakat yangilash -------------------- */

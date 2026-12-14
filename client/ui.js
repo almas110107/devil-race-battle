@@ -6,6 +6,9 @@ const GameUI = (() => {
 
   /* -------------------- Ekranlar -------------------- */
   let _screenNames = ['home', 'lobby', 'game', 'podium'];
+  let lobbySnapshotTimer = null;
+  let activeMatchStart = 0;
+
   function showScreen(name) {
     _screenNames.forEach(n => {
       const el = document.getElementById('screen-' + n);
@@ -26,6 +29,36 @@ const GameUI = (() => {
     t.textContent = msg;
     _toastHolder.appendChild(t);
     setTimeout(() => t.remove(), 3200);
+  }
+
+  function stopLobbySnapshotSync() {
+    if (lobbySnapshotTimer) clearInterval(lobbySnapshotTimer);
+    lobbySnapshotTimer = null;
+  }
+
+  function enterGame(data) {
+    if (!data?.map || !Array.isArray(data.players)) return;
+    const matchStart = Number(data.startsAt) || Date.now();
+    const gameAlreadyOpen = document.getElementById('screen-game')?.classList.contains('active');
+    if (gameAlreadyOpen && activeMatchStart === matchStart) return;
+
+    activeMatchStart = matchStart;
+    stopLobbySnapshotSync();
+    State.gameData = data;
+    showScreen('game');
+    if (typeof GameEngine !== 'undefined') GameEngine.launch(data);
+  }
+
+  function startLobbySnapshotSync() {
+    stopLobbySnapshotSync();
+    const check = () => {
+      if (!document.getElementById('screen-lobby')?.classList.contains('active')) return;
+      Socket.emit('get_game_snapshot', null, response => {
+        if (response?.ok && response.snapshot?.state === 'playing') enterGame(response.snapshot);
+      });
+    };
+    lobbySnapshotTimer = setInterval(check, 900);
+    setTimeout(check, 150);
   }
 
   /* ============================================================
@@ -163,6 +196,8 @@ const GameUI = (() => {
     Socket.on('chat_msg', ({ name, text }) => {
       appendLobbyMsg(chatLog, null, false, name, text);
     });
+
+    startLobbySnapshotSync();
   }
 
   function appendLobbyMsg(log, sys, isSys, name, text) {
@@ -255,16 +290,13 @@ const GameUI = (() => {
 
   // Socket global hodisalar
   Socket.on('game_over', ({ rankings }) => {
+    stopLobbySnapshotSync();
     if (typeof GameEngine !== 'undefined') GameEngine.stop();
     showPodium(rankings);
   });
 
-  // Yagona game_start handler (yangi o'yin ham, rematch ham shu yerda)
-  Socket.on('game_start', (data) => {
-    State.gameData = data;
-    showScreen('game');
-    if (typeof GameEngine !== 'undefined') GameEngine.launch(data);
-  });
+  // Normal event ham, lobby snapshot fallback ham ayni kirish funksiyasidan foydalanadi.
+  Socket.on('game_start', enterGame);
 
   // DOM tayyor bo'lganda boshlash
   document.addEventListener('DOMContentLoaded', () => {

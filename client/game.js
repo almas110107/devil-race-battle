@@ -48,7 +48,11 @@ const GameEngine = (() => {
       this.playersData = d.players || [];
       this.hostId = d.hostId;
       this.startsAt = d.startsAt || Date.now() + 3000;
-      this.matchEndsAt = d.matchEndsAt || Date.now() + 300000;
+      this.matchEndsAt = d.overtimeEndsAt || d.matchEndsAt || Date.now() + 300000;
+      this.initialTraps = d.traps || [];
+      this.initialPowerups = d.powerups || [];
+      this.initialChaos = d.chaos || null;
+      this.activeCoinIds = Array.isArray(d.coins) ? new Set(d.coins.map(coin => coin.id)) : null;
     }
 
     create() {
@@ -110,12 +114,17 @@ const GameEngine = (() => {
       // HUD
       document.getElementById('hud').classList.remove('hidden');
 
-      // Socket listenerlar
+      // Socket listenerlar va snapshotdan tiklash
       this.bindSockets();
+      this.initialTraps.forEach(trap => this.spawnTrap(trap));
+      this.initialPowerups.forEach(powerup => this.spawnPowerup(powerup));
 
       // Fizika sozlamalari
       this.physics.world.gravity.y = 1400;
       this.physics.world.setBounds(0, -200, this.W, this.H + 200);
+      if (this.initialChaos?.endsAt > Date.now()) {
+        this.startChaos(this.initialChaos.type, this.initialChaos.endsAt - Date.now());
+      }
     }
 
     /* ---------- Teksturalar (kod bilan chizamiz) ---------- */
@@ -365,7 +374,9 @@ const GameEngine = (() => {
           this.physics.add.overlap(this.local.sprite, zone, () => this.tryTakeCoin(zone, s));
           // Magnet: faqat ko'rinish uchun
         }
-        this.coinSprites.set(id, { sprite: s, zone, taken: false });
+        const coinActive = !this.activeCoinIds || this.activeCoinIds.has(id);
+        this.coinSprites.set(id, { sprite: s, zone, taken: !coinActive });
+        s.setVisible(coinActive);
         this.mapData.coins.push({ id, x: spot.x, y: spot.y });
         float(s);
       });
