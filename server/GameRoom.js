@@ -124,21 +124,38 @@ class GameRoom {
     }
 
     // Xavflar safe-zone va checkpointlardan uzoqda turadi.
-    const hazardCount = Math.floor(W / 7);
+    const hazardCount = Math.floor(W / 3.5);
     const hazardColumns = new Set();
     for (let i = 0; i < hazardCount; i++) {
       const gx = 14 + Math.floor(Math.random() * (W - 28));
       const progress = gx / W;
       if (isSafeColumn(gx, 5) || [...gapColumns].some(col => Math.abs(col - gx) < 3)) continue;
-      if ([...hazardColumns].some(col => Math.abs(col - gx) < 5)) continue;
+      if ([...hazardColumns].some(col => Math.abs(col - gx) < 3)) continue;
       if (progress < 0.28 && Math.random() < 0.5) continue;
       let surface = -1;
       for (let y = 1; y < H; y++) {
         if (tiles[y][gx] === 1) { surface = y - 1; break; }
       }
       if (surface > 3 && tiles[surface][gx] === 0) {
-        tiles[surface][gx] = Math.random() < 0.78 ? 3 : 4;
+        const roll = Math.random();
+        tiles[surface][gx] = roll < 0.68 ? 3 : (roll < 0.84 ? 4 : 6);
         hazardColumns.add(gx);
+      }
+    }
+
+    // Sakrash panellari murakkab bo'laklarda tezlik va kreativ yo'l beradi.
+    const boostColumns = new Set();
+    for (let i = 0; i < Math.floor(W / 16); i++) {
+      const gx = 18 + Math.floor(Math.random() * (W - 36));
+      if (isSafeColumn(gx, 4) || [...gapColumns].some(col => Math.abs(col - gx) < 3)) continue;
+      if ([...hazardColumns].some(col => Math.abs(col - gx) < 3) || [...boostColumns].some(col => Math.abs(col - gx) < 12)) continue;
+      let surface = -1;
+      for (let y = 1; y < H; y++) {
+        if (tiles[y][gx] === 1) { surface = y - 1; break; }
+      }
+      if (surface > 3 && tiles[surface][gx] === 0) {
+        tiles[surface][gx] = 5;
+        boostColumns.add(gx);
       }
     }
 

@@ -55,6 +55,7 @@ devil-race-battle/
 | `1-6` | Tuzоq tanlash (menyu ochiq bo'lganda) |
 | `Enter` | Tuzоq qo'yish |
 | `T` | Chat |
+| `R` | Qotib qolsa oxirgi checkpointga qaytish |
 | `Esc` | Menyudan chiq |
 
 ---
@@ -163,6 +164,8 @@ Map JSON formatida, tilemap asosida:
 - `2` — Platform (ustiga sakrash mumkin)
 - `3` — Spike (o'ldiradi)
 - `4` — Lava (o'ldiradi)
+- `5` — Sakrash paneli (baland sakratadi)
+- `6` — Aylanuvchi disk (o'ldiradi)
 
 ---
 

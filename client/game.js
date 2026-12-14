@@ -71,6 +71,8 @@ const GameEngine = (() => {
       this.coyoteUntil = 0;
       this.jumpBufferedUntil = 0;
       this.wasJumpDown = false;
+      this.boostCooldown = 0;
+      this.stuckSince = 0;
       this.startTime = this.startsAt;
 
       this.createTextures();
@@ -91,7 +93,7 @@ const GameEngine = (() => {
 
       // Kirishlar
       this.cursors = this.input.keyboard.createCursorKeys();
-      this.keys = this.input.keyboard.addKeys('W,A,S,D,Q,T,ENTER,ESC,ONE,TWO,THREE,FOUR,FIVE,SIX,UP,DOWN,SPACE');
+      this.keys = this.input.keyboard.addKeys('W,A,S,D,Q,T,R,ENTER,ESC,ONE,TWO,THREE,FOUR,FIVE,SIX,UP,DOWN,SPACE');
       this.input.keyboard.disableGlobalCapture();
 
       // Tuzoq joylashuvi ko'rinishi
@@ -141,6 +143,20 @@ const GameEngine = (() => {
       g.fillStyle(0xd63b1f); g.fillRect(0, 8, 32, 24);
       g.fillStyle(0xff7f27); g.fillRect(0, 8, 32, 6);
       g.generateTexture('tile-lava', 32, 32); g.clear();
+
+      // Sakrash paneli
+      g.fillStyle(0x172033); g.fillRoundedRect(0, 7, 32, 9, 4);
+      g.fillStyle(0x2ed573); g.fillRoundedRect(2, 3, 28, 9, 4);
+      g.fillStyle(0xdfffea); g.fillTriangle(6, 8, 11, 1, 16, 8); g.fillTriangle(16, 8, 21, 1, 26, 8);
+      g.generateTexture('tile-boost', 32, 16); g.clear();
+
+      // Aylanuvchi disk
+      g.fillStyle(0x94a3b8); g.fillCircle(16, 16, 12);
+      g.fillStyle(0xe2e8f0); g.fillTriangle(12, 5, 16, 0, 20, 5); g.fillTriangle(27, 12, 32, 16, 27, 20);
+      g.fillTriangle(12, 27, 16, 32, 20, 27); g.fillTriangle(5, 12, 0, 16, 5, 20);
+      g.fillStyle(0x334155); g.fillCircle(16, 16, 5);
+      g.fillStyle(0xffc857); g.fillCircle(16, 16, 2);
+      g.generateTexture('tile-saw', 32, 32); g.clear();
 
       // Chibi runner personajlari: yumaloq tana, visor, qo'l-oyoq va rangli forma.
       const drawRunner = (key, primary, accent) => {
@@ -224,6 +240,7 @@ const GameEngine = (() => {
       this.solidGroup = this.physics.add.staticGroup();
       this.platformGroup = this.physics.add.staticGroup();
       this.tileBodies = [];
+      this.boostZones = [];
       if (!M.tiles || !M.tiles.length) return; // tiles yo'q bo'lsa chiqib ketamiz
 
       for (let y = 0; y < M.height; y++) {
@@ -246,6 +263,19 @@ const GameEngine = (() => {
           } else if (t === 4) {
             this.add.image(x * TILE + 16, y * TILE + 16, 'tile-lava').setDepth(1);
             const zone = this.add.zone(x * TILE + 16, y * TILE + 16, 30, 28);
+            this.physics.add.existing(zone, true);
+            this.killZones = this.killZones || [];
+            this.killZones.push(zone);
+          } else if (t === 5) {
+            const boost = this.add.image(x * TILE + 16, y * TILE + 24, 'tile-boost').setDepth(2);
+            this.tweens.add({ targets: boost, scaleY: 0.75, duration: 420, yoyo: true, repeat: -1 });
+            const zone = this.add.zone(x * TILE + 16, y * TILE + 19, 30, 18);
+            this.physics.add.existing(zone, true);
+            this.boostZones.push(zone);
+          } else if (t === 6) {
+            const saw = this.add.image(x * TILE + 16, y * TILE + 16, 'tile-saw').setDepth(2);
+            this.tweens.add({ targets: saw, rotation: Math.PI * 2, duration: 900, repeat: -1 });
+            const zone = this.add.zone(x * TILE + 16, y * TILE + 16, 24, 24);
             this.physics.add.existing(zone, true);
             this.killZones = this.killZones || [];
             this.killZones.push(zone);
@@ -287,8 +317,20 @@ const GameEngine = (() => {
         // Spike/lava zonalar
         if (this.killZones) {
           this.killZones.forEach(z => {
-            this.physics.add.overlap(sprite, z, (spr) => {
+            this.physics.add.overlap(sprite, z, () => {
               if (isLocal) this.localDied();
+            });
+          });
+        }
+        if (isLocal && this.boostZones) {
+          this.boostZones.forEach(zone => {
+            this.physics.add.overlap(sprite, zone, () => {
+              const now = performance.now();
+              if (now < this.boostCooldown) return;
+              this.boostCooldown = now + 650;
+              sprite.setVelocityY(-760);
+              playTone(620, 0.11, 0.035);
+              this.cameras.main.shake(90, 0.004);
             });
           });
         }
@@ -880,6 +922,24 @@ const GameEngine = (() => {
       const grounded = spr.body.blocked.down || spr.body.touching.down || spr.body.onFloor();
       if (grounded) this.coyoteUntil = now + 110;
 
+      // R/QAYT checkpointga qaytaradi. Burchakka tiqilib qolsa, yumshoq auto-vault ishlaydi.
+      if (Phaser.Input.Keyboard.JustDown(this.keys.R) && !this.localDead && !this.local.data?.finished) {
+        this.localDead = true;
+        Socket.emit('player_died', { x: spr.x, y: spr.y });
+      }
+      const pushingButStuck = this.canControl && !frozen && grounded && (left !== right) && Math.abs(spr.body.velocity.x) < 9;
+      if (pushingButStuck) {
+        if (!this.stuckSince) this.stuckSince = now;
+        if (now - this.stuckSince > 850) {
+          spr.y -= 14;
+          spr.setVelocity((right ? 1 : -1) * 175, -245);
+          this.stuckSince = 0;
+          playTone(360, 0.08, 0.02);
+        }
+      } else {
+        this.stuckSince = 0;
+      }
+
       if (this.canControl && !frozen && !this.local.data?.finished) {
         const onIce = this.onIce;
         const accel = onIce ? 500 : 2200;
@@ -1027,6 +1087,12 @@ const GameEngine = (() => {
     dispatchKey('mobile-trap', 'q');
     dispatchKey('mobile-place', 'Enter');
     dispatchKey('mobile-chat', 't');
+    document.getElementById('mobile-reset')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      if (!active || !scene?.local || scene.localDead || scene.local.data?.finished) return;
+      scene.localDead = true;
+      Socket.emit('player_died', { x: scene.local.sprite.x, y: scene.local.sprite.y });
+    });
   }
 
   /* ================== Tuzoq menyusi (DOM) ================== */
