@@ -63,12 +63,12 @@ devil-race-battle/
 
 | # | Tuzоq | Narx | Effekt | Davomiyligi |
 |---|-------|------|--------|-------------|
-| 1 | 🕳️ **Tuynuk** | 50 coin | Zamin yo'qoladi, o'yinchi tushadi | Doimiy |
-| 2 | 🧱 **Devor** | 30 coin | Yo'lni to'sadi | 15 soniya |
-| 3 | 🔥 **Olov** | 40 coin | Tegsa respawn | Doimiy |
-| 4 | ❄️ **Muz** | 35 coin | Sirpanadi, nazorat yo'qoladi | Doimiy |
-| 5 | 🌪️ **Shamol** | 45 coin | Orqaga 5 tile uchiradi | Bir marta |
-| 6 | 🪤 **Kapkon** | 60 coin | 3 soniya qamalib qoladi | Bir marta |
+| 1 | **Tuynuk** | 45 coin | Zamin vaqtincha yo'qoladi | 22 soniya |
+| 2 | **Devor** | 25 coin | Yo'lni to'sadi | 18 soniya |
+| 3 | **Olov** | 35 coin | Tegsa respawn | 16 soniya |
+| 4 | **Muz** | 30 coin | Sirpanadi, nazorat qiyinlashadi | 20 soniya |
+| 5 | **Shamol** | 40 coin | Orqaga 5 tile uchiradi | 1 marta |
+| 6 | **Kapkon** | 45 coin | 3 soniya qamalib qoladi | 1 marta |
 
 ---
 
@@ -97,11 +97,10 @@ devil-race-battle/
 
 ## 🏆 O'yin tugashi va podyum
 
-- Birinchi 3 kishi finishga yetganda o'yin tugaydi
-- **1-o'rin** 🥇 — 1000 ball
-- **2-o'rin** 🥈 — 600 ball
-- **3-o'rin** 🥉 — 300 ball
-- Qolganlar — 0 ball (haqorat emoji bilan 😂)
+- Birinchi o'yinchi finishga yetgach qolganlarga 35 soniya overtime beriladi
+- Raund maksimal 5 daqiqa davom etadi
+- Xarita 3 ta checkpointga ega; o'lganda oxirgi checkpointdan qaytiladi
+- Birinchi 3 o'rin mos ravishda 1000, 600 va 300 asosiy ball oladi
 - Podyum ekrani + konfetti animatsiyasi
 - **Rematch** tugmasi — hamma tayyor bo'lsa qayta boshlanadi
 
@@ -146,7 +145,7 @@ Map JSON formatida, tilemap asosida:
 
 ```json
 {
-  "width": 100,
+  "width": 240,
   "height": 20,
   "tileSize": 32,
   "tiles": [[0,1,1,0,...], ...],
@@ -303,7 +302,7 @@ module.exports = {
   CHAOS_MIN_INTERVAL: 30000, // Chaos eventlar orasidagi minimum vaqt (ms)
   CHAOS_MAX_INTERVAL: 60000, // Maksimum vaqt (ms)
   FINISH_TOP: 3,           // Necha kishi finishga yetgandan keyin o'yin tugaydi
-  MAP_WIDTH: 100,          // Tile soni (eni)
+  MAP_WIDTH: 240,          // Tile soni (eni)
   MAP_HEIGHT: 20,          // Tile soni (balandligi)
   TILE_SIZE: 32,           // Piksel
 };
@@ -326,15 +325,16 @@ module.exports = {
 ## 🗓️ Rivojlantirish yo'l xaritasi
 
 - [x] README va loyiha strukturasi
-- [ ] Server: Express + Socket.io asosi
-- [ ] Server: GameRoom va Player logikasi
-- [ ] Client: Lobby UI
-- [ ] Client: Phaser 3 o'yin sahifasi
-- [ ] Client: Tuzоqlar sistema
-- [ ] Client: Coin va power-up sistema
-- [ ] Chaos events
-- [ ] Podyum va statistika
-- [ ] Deploy va test
+- [x] Server: Express + Socket.io asosi
+- [x] Server: GameRoom va Player logikasi
+- [x] Client: Lobby UI
+- [x] Client: Phaser 3 o'yin sahifasi
+- [x] Client: Tuzоqlar sistema
+- [x] Client: Coin va power-up sistema
+- [x] Chaos events
+- [x] Checkpoint, overtime va mobil boshqaruv
+- [x] Podyum va statistika
+- [x] Railway deploy
 
 ---
 

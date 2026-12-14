@@ -6,17 +6,37 @@ const GameEngine = (() => {
 
   const TILE = 32;
   const TRAP_DEFS = [
-    { key: 'hole',  emoji: '[T]',  name: 'Tuynuk',  price: 50 },
-    { key: 'wall',  emoji: '[W]',  name: 'Devor',   price: 30 },
-    { key: 'fire',  emoji: '[F]',  name: 'Olov',    price: 40 },
-    { key: 'ice',   emoji: '[I]',  name: 'Muz',     price: 35 },
-    { key: 'wind',  emoji: '[>]',  name: 'Shamol',  price: 45 },
-    { key: 'cage',  emoji: '[X]',  name: 'Kapkon',  price: 60 },
+    { key: 'hole', emoji: '[T]', name: 'Tuynuk', price: 45 },
+    { key: 'wall', emoji: '[W]', name: 'Devor', price: 25 },
+    { key: 'fire', emoji: '[F]', name: 'Olov', price: 35 },
+    { key: 'ice', emoji: '[I]', name: 'Muz', price: 30 },
+    { key: 'wind', emoji: '[>]', name: 'Shamol', price: 40 },
+    { key: 'cage', emoji: '[X]', name: 'Kapkon', price: 45 },
   ];
+
+  const mobileInput = { left: false, right: false, jump: false };
+  let mobileControlsReady = false;
 
   let game = null;      // Phaser.Game
   let scene = null;     // faol Scene
   let active = false;
+  let hudInterval = null;
+  let audioContext = null;
+
+  function playTone(frequency = 440, duration = 0.08, volume = 0.035) {
+    try {
+      audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(volume, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+      oscillator.connect(gain).connect(audioContext.destination);
+      oscillator.start();
+      oscillator.stop(audioContext.currentTime + duration);
+    } catch (_) {}
+  }
 
   /* ================== SCENE ================== */
   class RaceScene extends Phaser.Scene {
@@ -24,9 +44,11 @@ const GameEngine = (() => {
 
     init() {
       const d = window.State?.gameData || {};
-      this.mapData = d.map || { width: 100, height: 20, tileSize: 32, tiles: [], spawnPoints: [{x:1,y:17}], finishLine: {x:97,y:16}, coinSpots: [] };
+      this.mapData = d.map || { width: 240, height: 20, tileSize: 32, tiles: [], spawnPoints: [{x:1,y:17}], checkpoints: [], finishLine: {x:237,y:16}, coinSpots: [] };
       this.playersData = d.players || [];
       this.hostId = d.hostId;
+      this.startsAt = d.startsAt || Date.now() + 3000;
+      this.matchEndsAt = d.matchEndsAt || Date.now() + 300000;
     }
 
     create() {
@@ -36,10 +58,26 @@ const GameEngine = (() => {
       this.W = M.width * TILE;
       this.H = M.height * TILE;
 
+      // Multiplayer kolleksiyalari obyektlar yaratilishidan oldin tayyor bo'lishi shart.
+      this.moveTimer = 0;
+      this.remotePlayers = new Map();
+      this.trapBodies = new Map();
+      this.powerupSprites = new Map();
+      this.triggeredTraps = new Set();
+      this.reachedCheckpoints = new Set();
+      this.finishStarted = false;
+      this.canControl = false;
+      this.localDead = false;
+      this.coyoteUntil = 0;
+      this.jumpBufferedUntil = 0;
+      this.wasJumpDown = false;
+      this.startTime = this.startsAt;
+
       this.createTextures();
       this.buildWorld();
       this.buildPlayers();
       this.buildCoins();
+      this.buildCheckpoints();
       this.buildFinish();
 
       // Kamera
@@ -56,24 +94,15 @@ const GameEngine = (() => {
       this.keys = this.input.keyboard.addKeys('W,A,S,D,Q,T,ENTER,ESC,ONE,TWO,THREE,FOUR,FIVE,SIX,UP,DOWN,SPACE');
       this.input.keyboard.disableGlobalCapture();
 
-      // Ghost preview (tuzoq qo'yish)
+      // Tuzoq joylashuvi ko'rinishi
       this.ghostPreview = this.add.rectangle(0, 0, TILE, TILE, 0xff4757, 0.35)
         .setDepth(20).setVisible(false).setStrokeStyle(2, 0xff4757);
 
-      // Timerlar
-      this.moveTimer = 0;
-      this.selectedTrap = null;
-      this.trapBodies = new Map();   // trapId -> {zones, tiles}
-      this.remotePlayers = new Map();
-      this.finishStarted = false;
-      this.startTime = this.time.now + 3200; // countdowndan keyin
-      this.canControl = false;
-
-      // Countdown
       this.runCountdown();
 
       // Qorong'ilik (darkness chaos) — spotlight
       this.darkMask = this.add.image(0, 0, 'vignette')
+        .setDisplaySize(Math.max(window.innerWidth * 1.8, 1400), Math.max(window.innerHeight * 1.8, 1400))
         .setScrollFactor(0).setDepth(15).setVisible(false);
 
       // HUD
@@ -216,19 +245,25 @@ const GameEngine = (() => {
       for (const pd of this.playersData) {
         if (!pd) continue;
         const isLocal = pd.id === Socket.id;
-        const startX = pd.x || (this.map?.spawnPoints?.[i]?.x * 32) || 50;
-        const startY = pd.y || (this.map?.spawnPoints?.[i]?.y * 32) || 500;
+        const startX = Number.isFinite(pd.x) ? pd.x : ((this.mapData.spawnPoints?.[i]?.x * TILE) || 50);
+        const startY = Number.isFinite(pd.y) ? pd.y : ((this.mapData.spawnPoints?.[i]?.y * TILE) || 500);
         const sprite = this.physics.add.sprite(startX, startY, colors[i % colors.length]);
         sprite.setCollideWorldBounds(true);
         sprite.setBounce(0.02);
         sprite.body.setSize(24, 28);
         sprite.setDepth(5);
-        sprite.nameText = this.add.text(pd.x, pd.y - 34, pd.name, {
+        sprite.nameText = this.add.text(startX, startY - 34, pd.name, {
           fontFamily: 'Segoe UI', fontSize: '12px', color: '#fff', stroke: '#000', strokeThickness: 3
         }).setOrigin(0.5).setDepth(6);
 
         this.physics.add.collider(sprite, this.solidGroup);
-        this.physics.add.collider(sprite, this.platformGroup);
+        this.physics.add.collider(
+          sprite,
+          this.platformGroup,
+          null,
+          (player, platform) => player.body.velocity.y >= 0 && player.body.bottom <= platform.body.top + 14,
+          this
+        );
 
         // Spike/lava zonalar
         if (this.killZones) {
@@ -274,12 +309,39 @@ const GameEngine = (() => {
     }
 
     tryTakeCoin(zone, sprite) {
-      if (!this.coinSprites.has(zone.coinId)) return;
+      if (!this.canControl || !this.coinSprites.has(zone.coinId)) return;
       const c = this.coinSprites.get(zone.coinId);
       if (c.taken) return;
       c.taken = true;
       c.sprite.setVisible(false);
       Socket.emit('collect_coin', { coinId: zone.coinId });
+    }
+
+    buildCheckpoints() {
+      this.checkpointVisuals = new Map();
+      for (const cp of (this.mapData.checkpoints || [])) {
+        const x = cp.x * TILE + TILE / 2;
+        const y = cp.y * TILE;
+        const pole = this.add.rectangle(x, y - 42, 5, 84, 0x8a8aa8).setDepth(3);
+        const flag = this.add.rectangle(x + 14, y - 72, 28, 18, 0xffa502).setDepth(4);
+        const label = this.add.text(x, y - 100, 'CP ' + (cp.index + 1), {
+          fontFamily: 'Segoe UI', fontSize: '13px', color: '#ffffff', stroke: '#000000', strokeThickness: 3,
+        }).setOrigin(0.5).setDepth(5);
+        const zone = this.add.zone(x, y - 35, 54, 110);
+        this.physics.add.existing(zone, true);
+        this.checkpointVisuals.set(cp.id, { pole, flag, label, zone });
+        if (this.local) {
+          this.physics.add.overlap(this.local.sprite, zone, () => {
+            if (this.reachedCheckpoints.has(cp.id)) return;
+            this.reachedCheckpoints.add(cp.id);
+            flag.setFillStyle(0x2ed573);
+            label.setText('SAQLANDI');
+            Socket.emit('checkpoint_reached', { checkpointId: cp.id });
+            playTone(660, 0.14, 0.045);
+            GameUI.toast('Checkpoint saqlandi');
+          });
+        }
+      }
     }
 
     /* ---------- Finish chizig'i ---------- */
@@ -302,7 +364,9 @@ const GameEngine = (() => {
       if (this.finishStarted) return;
       this.finishStarted = true;
       this.local.sprite.setVelocity(0, 0);
-      Socket.emit('player_finish');
+      Socket.emit('player_finish', null, (result) => {
+        if (!result?.ok) this.finishStarted = false;
+      });
       // banner game.js player_finished da ko'rsatiladi
     }
 
@@ -310,18 +374,26 @@ const GameEngine = (() => {
     runCountdown() {
       const el = document.getElementById('countdown');
       el.classList.remove('hidden');
-      let n = 3;
-      el.textContent = n;
-      const iv = setInterval(() => {
-        n--;
-        if (n > 0) { el.textContent = n; }
-        else {
-          clearInterval(iv);
-          el.textContent = 'GO!';
-          this.canControl = true;
-          setTimeout(() => el.classList.add('hidden'), 700);
+      let lastValue = null;
+      const updateCountdown = () => {
+        const remaining = this.startsAt - Date.now();
+        if (remaining > 0) {
+          const value = Math.ceil(remaining / 1000);
+          if (value !== lastValue) el.textContent = value;
+          lastValue = value;
+          return;
         }
-      }, 1000);
+        clearInterval(this.countdownTimer);
+        this.countdownTimer = null;
+        el.textContent = 'START';
+        this.canControl = true;
+        setTimeout(() => el.classList.add('hidden'), 650);
+      };
+      updateCountdown();
+      this.countdownTimer = setInterval(updateCountdown, 100);
+      this.events.once('shutdown', () => {
+        if (this.countdownTimer) clearInterval(this.countdownTimer);
+      });
     }
 
     /* ---------- Socket hodisalari ---------- */
@@ -345,7 +417,37 @@ const GameEngine = (() => {
       on('player_died', ({ id, respawnIn }) => this.onPlayerDied(id, respawnIn));
       on('player_respawn', ({ id, x, y }) => this.onPlayerRespawn(id, x, y));
       on('player_frozen', ({ id, duration }) => this.onPlayerFrozen(id, duration));
-      on('shield_saved', ({ id }) => { if (id === Socket.id) GameUI.toast('Shield qutqardi!'); });
+      on('player_blown', ({ id, x }) => {
+        if (id === Socket.id && this.local) {
+          this.local.sprite.setPosition(x, this.local.sprite.y - 18);
+          this.local.sprite.setVelocity(-260, -260);
+        }
+      });
+      on('shield_saved', ({ id }) => {
+        if (id === Socket.id && this.local) {
+          this.local.effects.shield = false;
+          this.updateHud();
+          GameUI.toast('Shield qutqardi!');
+        }
+      });
+      on('checkpoint_activated', ({ id, checkpointId }) => {
+        if (id !== Socket.id) return;
+        const visual = this.checkpointVisuals?.get(checkpointId);
+        if (visual) visual.flag.setFillStyle(0x2ed573);
+      });
+      on('player_left', ({ id }) => {
+        const remote = this.remotePlayers.get(id);
+        if (remote) {
+          remote.sprite.nameText?.destroy();
+          remote.sprite.destroy();
+          this.remotePlayers.delete(id);
+        }
+      });
+      on('chaos_warning', () => GameUI.toast('Chaos 3 soniyadan keyin boshlanadi', true));
+      on('overtime_started', ({ endsAt }) => {
+        this.matchEndsAt = endsAt;
+        GameUI.toast('Birinchi o‘yinchi finishda. Qolgan vaqt: 35 soniya', true);
+      });
       on('chaos_event', ({ type, duration }) => this.startChaos(type, duration));
       on('chaos_end', ({ type }) => this.endChaos(type));
       on('coin_rain_spawn', (coins) => this.onCoinRain(coins));
@@ -357,6 +459,7 @@ const GameEngine = (() => {
         const place = rank + '-orin';
         GameUI.toast(`${name} ${rank}-orin!`);
         if (id === Socket.id) {
+          playTone(880, 0.28, 0.05);
           const b = document.getElementById('finish-banner');
           document.getElementById('finish-text').textContent = `Siz ${rank}-orin!`;
           b.classList.remove('hidden');
@@ -366,12 +469,14 @@ const GameEngine = (() => {
     }
 
     onGameState(data) {
-      if (!active) return;
-      this.serverPlayers = data.players;
-      for (const pd of data.players) {
+      if (!active || !this.local) return;
+      this.serverPlayers = data.players || [];
+      this.matchEndsAt = data.overtimeEndsAt || data.matchEndsAt || this.matchEndsAt;
+      for (const pd of this.serverPlayers) {
         if (pd.id === Socket.id) {
           this.local.data = pd;
           this.local.coins = pd.coins;
+          this.local.effects.shield = Boolean(pd.effects?.shield);
           this.updateHud();
         } else {
           const rp = this.remotePlayers.get(pd.id);
@@ -383,7 +488,10 @@ const GameEngine = (() => {
     onCoinTaken(id, by, coins) {
       const c = this.coinSprites.get(id);
       if (c) { c.taken = true; c.sprite.setVisible(false); }
-      if (by === Socket.id) this.local.coins = coins;
+      if (by === Socket.id) {
+        this.local.coins = coins;
+        playTone(760, 0.06, 0.025);
+      }
       this.updateHud();
     }
 
@@ -415,6 +523,7 @@ const GameEngine = (() => {
     applyPowerup(type) {
       const eff = this.local.effects;
       const now = performance.now();
+      playTone(520, 0.15, 0.04);
       if (type === 'shield') { eff.shield = true; GameUI.toast('Shield olindi!'); }
       if (type === 'speed') { eff.speed = now + 4000; GameUI.toast('Speed! 2x tezlik'); }
       if (type === 'ghost') { eff.ghost = now + 3000; this.local.sprite.setAlpha(0.5); GameUI.toast('Ghost — tuzoqlardan o\'tasiz'); }
@@ -424,6 +533,8 @@ const GameEngine = (() => {
 
     onPlayerDied(id, respawnIn) {
       if (id === Socket.id) {
+        playTone(150, 0.24, 0.05);
+        this.cameras.main.shake(180, 0.012);
         this.canControl = false;
         this.local.sprite.setTint(0x555555);
         const ov = document.getElementById('death-overlay');
@@ -442,14 +553,14 @@ const GameEngine = (() => {
     onPlayerRespawn(id, x, y) {
       if (id === Socket.id) {
         this.local.sprite.clearTint();
-        this.local.sprite.setPosition(x, y - 40);
+        this.local.sprite.setPosition(x, y);
         this.local.sprite.setVelocity(0, 0);
         this.canControl = true;
         this.localDead = false;
         this.finishStarted = false;
       } else {
         const rp = this.remotePlayers.get(id);
-        if (rp) { rp.sprite.clearTint(); rp.sprite.setPosition(x, y - 40); rp.data.dead = false; }
+        if (rp) { rp.sprite.clearTint(); rp.sprite.setPosition(x, y); rp.data.dead = false; }
       }
     }
 
@@ -512,7 +623,7 @@ const GameEngine = (() => {
         const zone = this.add.zone(px, py, 64, 32);
         this.physics.add.existing(zone, true);
         const visual = this.add.sprite(px, py, 'trap-ice').setDepth(2).setAlpha(0.55);
-        this.physics.add.overlap(this.local.sprite, zone, () => { this.onIce = true; });
+        this.physics.add.overlap(this.local.sprite, zone, () => this.hitIce(id));
         entry.zones.push(zone); entry.sprites.push(visual);
       }
 
@@ -540,34 +651,52 @@ const GameEngine = (() => {
       return { hole: '[T]', wall: '[W]', fire: '[F]', ice: '[I]', wind: '[>]', cage: '[X]' }[type] || '[?]';
     }
 
+    triggerTrapOnce(trapId, effect) {
+      if (this.triggeredTraps.has(trapId)) return;
+      this.triggeredTraps.add(trapId);
+      Socket.emit('trap_effect', { trapId, effect });
+      setTimeout(() => this.triggeredTraps.delete(trapId), 900);
+    }
+
     hitFire(trapId) {
-      if (this.local.effects.shield) { Socket.emit('trap_effect', { trapId, effect: 'fire' }); return; }
       if (performance.now() < this.local.effects.ghost) return;
-      this.localDied();
-      Socket.emit('trap_effect', { trapId, effect: 'fire' });
+      this.triggerTrapOnce(trapId, 'fire');
+      if (!this.local.effects.shield) this.localDied();
     }
+
+    hitIce(trapId) {
+      if (performance.now() < this.local.effects.ghost) return;
+      if (this.local.effects.shield) {
+        this.triggerTrapOnce(trapId, 'ice');
+        return;
+      }
+      this.onIce = true;
+    }
+
     hitWind(trapId) {
-      Socket.emit('trap_effect', { trapId, effect: 'wind' });
-      const e = this.trapBodies.get(trapId);
-      if (e) { e.zones.forEach(z => z.destroy()); e.sprites.forEach(s => s.destroy()); this.trapBodies.delete(trapId); }
+      if (performance.now() < this.local.effects.ghost) return;
+      this.triggerTrapOnce(trapId, 'wind');
     }
+
     hitCage(trapId) {
-      Socket.emit('trap_effect', { trapId, effect: 'cage' });
-      const e = this.trapBodies.get(trapId);
-      if (e) { e.zones.forEach(z => z.destroy()); e.sprites.forEach(s => s.destroy()); this.trapBodies.delete(trapId); }
+      if (performance.now() < this.local.effects.ghost) return;
+      this.triggerTrapOnce(trapId, 'cage');
     }
 
     syncTraps(traps) {
-      // Serverdagi aktiv tuzoqlar bilan sinxron (muddati o'tganlar o'chiriladi)
       const activeIds = new Set(traps.map(t => t.id));
+      for (const trap of traps) {
+        if (!this.trapBodies.has(trap.id)) this.spawnTrap(trap);
+      }
       for (const [id, entry] of this.trapBodies) {
         if (!activeIds.has(id)) {
+          entry.zones?.forEach(z => z.destroy());
+          entry.sprites?.forEach(s => s.destroy());
           if (entry.def.type === 'hole') {
-            // Tuynuk joyida zamin tiklanadi (o'yin davomida qayta quramiz)
-            entry.sprites.forEach(s => s.destroy());
-          } else {
-            entry.zones?.forEach(z => z.destroy());
-            entry.sprites.forEach(s => s.destroy());
+            entry.tiles.forEach(tile => {
+              const restored = this.solidGroup.create(tile.tx * TILE + 16, tile.ty * TILE + 16, 'tile-ground');
+              this.tileBodies.push({ tx: tile.tx, ty: tile.ty, sprite: restored });
+            });
           }
           this.trapBodies.delete(id);
         }
@@ -585,7 +714,7 @@ const GameEngine = (() => {
       this.physics.add.existing(zone, true);
       if (this.local) {
         this.physics.add.overlap(this.local.sprite, zone, () => {
-          if (!this.powerupSprites.has(pu.id)) return;
+          if (!this.canControl || !this.powerupSprites.has(pu.id)) return;
           this.powerupSprites.delete(pu.id);
           s.destroy(); zone.destroy();
           Socket.emit('collect_powerup', { puId: pu.id });
@@ -602,11 +731,11 @@ const GameEngine = (() => {
         low_gravity: 'LOW GRAVITY — uchish vaqti!',
         coin_rain: 'COIN RAIN — oltin yomg\'iri!',
         darkness: 'DARKNESS — qorong\'ilik!',
-        speed_rush: 'SPEED RUSH — 3x tezlik!',
+        speed_rush: 'SPEED RUSH — 2x tezlik!',
       };
       GameUI.toast('! ' + (names[type] || type), true);
       const hudChaos = document.getElementById('hud-chaos');
-      hudChaos.textContent = '⚠️ ' + (names[type] || type);
+      hudChaos.textContent = names[type] || type;
       setTimeout(() => { hudChaos.textContent = ''; }, duration);
 
       if (type === 'darkness') this.darkMask.setVisible(true);
@@ -638,6 +767,13 @@ const GameEngine = (() => {
       const rankEl = document.getElementById('hud-rank');
       if (rankEl && this.local.data) rankEl.textContent = this.local.data.rank ? this.local.data.rank + '-orin' : (this.local.data.finished ? 'Finish' : '-');
 
+      const finishX = this.mapData.finishLine.x * TILE;
+      const progress = Math.max(0, Math.min(100, Math.round((this.local.sprite.x / finishX) * 100)));
+      const progressFill = document.getElementById('hud-progress-fill');
+      const progressText = document.getElementById('hud-progress-text');
+      if (progressFill) progressFill.style.width = progress + '%';
+      if (progressText) progressText.textContent = progress + '%';
+
       // Effekt belgilari
       const effEl = document.getElementById('hud-effects');
       const now = performance.now();
@@ -664,8 +800,14 @@ const GameEngine = (() => {
       const spr = this.local.sprite;
       const now = performance.now();
 
-      // Ghost tugadi
-      if (this.local.effects.ghost < now && spr.alpha < 1) spr.setAlpha(1);
+      // Ghost tugadi va devor kolliziyasi tiklanadi
+      const ghostActive = this.local.effects.ghost > now;
+      if (!ghostActive && spr.alpha < 1) spr.setAlpha(1);
+      this.trapBodies.forEach(entry => {
+        if (entry.def.type === 'wall' && entry.sprites[0]?.body) {
+          entry.sprites[0].body.enable = !ghostActive;
+        }
+      });
 
       // Freeze holati
       const frozen = this.frozenUntil > now;
@@ -673,38 +815,41 @@ const GameEngine = (() => {
       // Nazorat
       let speed = 260;
       if (this.local.effects.speed > now) speed *= 2;
-      if (this.speedRush) speed *= 1.6;
+      if (this.speedRush) speed *= 2;
       if (this.chaos?.type === 'low_gravity') speed *= 0.7;
 
-      let left = this.cursors.left.isDown || this.keys.A.isDown;
-      let right = this.cursors.right.isDown || this.keys.D.isDown;
+      let left = this.cursors.left.isDown || this.keys.A.isDown || mobileInput.left;
+      let right = this.cursors.right.isDown || this.keys.D.isDown || mobileInput.right;
+      const jumpDown = this.cursors.up.isDown || this.keys.W.isDown || this.keys.SPACE.isDown || mobileInput.jump;
       if (this.flipActive) { [left, right] = [right, left]; }
+
+      if (jumpDown && !this.wasJumpDown) this.jumpBufferedUntil = now + 140;
+      this.wasJumpDown = jumpDown;
+      const grounded = spr.body.blocked.down || spr.body.touching.down || spr.body.onFloor();
+      if (grounded) this.coyoteUntil = now + 110;
 
       if (this.canControl && !frozen && !this.local.data?.finished) {
         const onIce = this.onIce;
-        const accel = onIce ? 500 : 2200;   // px/s^2 (muzda sekinroq tezlanadi)
-        const damp = onIce ? 0.2 : 14;     // sirpanish
+        const accel = onIce ? 500 : 2200;
+        const damp = onIce ? 0.2 : 14;
 
         if (left && !right) {
-          const target = -speed;
-          spr.body.velocity.x = Phaser.Math.Linear(spr.body.velocity.x, target, Math.min(1, accel / 1600));
+          spr.body.velocity.x = Phaser.Math.Linear(spr.body.velocity.x, -speed, Math.min(1, accel / 1600));
           spr.setFlipX(true);
         } else if (right && !left) {
-          const target = speed;
-          spr.body.velocity.x = Phaser.Math.Linear(spr.body.velocity.x, target, Math.min(1, accel / 1600));
+          spr.body.velocity.x = Phaser.Math.Linear(spr.body.velocity.x, speed, Math.min(1, accel / 1600));
           spr.setFlipX(false);
-        } else if (spr.body.blocked.down || spr.body.onFloor()) {
-          // faqat yerda sekinlaymiz (havoda inersiya saqlanadi)
+        } else if (grounded) {
           spr.body.velocity.x *= Math.max(0, 1 - (damp * delta) / 1000);
         }
 
-        // Sakrash
-        const canJump = spr.body.blocked.down || spr.body.touching.down || spr.body.onFloor();
-        if (canJump && (this.cursors.up.isDown || this.keys.W.isDown || this.keys.SPACE.isDown)) {
-          let jumpV = -560;
-          if (this.chaos?.type === 'low_gravity') jumpV = -460;
+        if (now < this.jumpBufferedUntil && now < this.coyoteUntil) {
+          const jumpV = this.chaos?.type === 'low_gravity' ? -460 : -560;
           spr.setVelocityY(jumpV);
+          this.jumpBufferedUntil = 0;
+          this.coyoteUntil = 0;
         }
+        if (!jumpDown && spr.body.velocity.y < -220) spr.body.velocity.y *= 0.72;
       }
       this.onIce = false;
 
@@ -742,13 +887,13 @@ const GameEngine = (() => {
         );
       }
 
-      // Vaqt (HUD)
+      // Qolgan vaqt (server vaqti asosida)
       if (this.canControl && this.local.data && !this.local.data.finished) {
-        const el = Math.max(0, Math.floor((time - this.startTime) / 1000));
+        const remaining = Math.max(0, Math.ceil((this.matchEndsAt - Date.now()) / 1000));
         const tEl = document.getElementById('hud-timer');
-        if (tEl && el !== this._lastShownSec) {
-          this._lastShownSec = el;
-          tEl.textContent = '⏱ ' + Math.floor(el / 60) + ':' + String(el % 60).padStart(2, '0');
+        if (tEl && remaining !== this._lastShownSec) {
+          this._lastShownSec = remaining;
+          tEl.textContent = 'VAQT ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
         }
       }
 
@@ -768,6 +913,46 @@ const GameEngine = (() => {
       // Pochta: botqoq ostiga tushsa — o'lim
       if (spr.y > this.H + 100) this.localDied();
     }
+  }
+
+  function initMobileControls() {
+    if (mobileControlsReady) return;
+    mobileControlsReady = true;
+
+    const bindHold = (id, key) => {
+      const button = document.getElementById(id);
+      if (!button) return;
+      const press = (event) => {
+        event.preventDefault();
+        mobileInput[key] = true;
+        button.classList.add('pressed');
+        button.setPointerCapture?.(event.pointerId);
+      };
+      const release = (event) => {
+        event.preventDefault();
+        mobileInput[key] = false;
+        button.classList.remove('pressed');
+      };
+      button.addEventListener('pointerdown', press);
+      button.addEventListener('pointerup', release);
+      button.addEventListener('pointercancel', release);
+      button.addEventListener('pointerleave', release);
+      button.addEventListener('contextmenu', event => event.preventDefault());
+    };
+
+    bindHold('mobile-left', 'left');
+    bindHold('mobile-right', 'right');
+    bindHold('mobile-jump', 'jump');
+
+    const dispatchKey = (id, key) => {
+      document.getElementById(id)?.addEventListener('click', (event) => {
+        event.preventDefault();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      });
+    };
+    dispatchKey('mobile-trap', 'q');
+    dispatchKey('mobile-place', 'Enter');
+    dispatchKey('mobile-chat', 't');
   }
 
   /* ================== Tuzoq menyusi (DOM) ================== */
@@ -847,9 +1032,10 @@ const GameEngine = (() => {
         }
         const px = scene.ghostPreview.x, py = scene.ghostPreview.y;
         Socket.emit('place_trap', { type: def.key, x: px, y: py }, (res) => {
-          if (res && !res.ok) GameUI.toast('❌ ' + res.error, true);
-          else {
-            GameUI.toast(`${def.emoji} ${def.name} qo'yildi!`);
+          if (res && !res.ok) GameUI.toast(res.error, true);
+          else if (res?.ok) {
+            p.coins = res.coins;
+            GameUI.toast(`${def.name} qo'yildi`);
             render(p.coins);
           }
         });
@@ -923,20 +1109,23 @@ const GameEngine = (() => {
       scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_BOTH },
       scene: [RaceScene],
     });
+    initMobileControls();
     if (!trapMenuRef) {
       trapMenuRef = initTrapMenu();
       initGameChat();
     }
     active = true;
 
-    // coin o'zgarishida menyuni yangilash
-    setInterval(() => {
-      if (active && scene) trapMenuRef.refreshCoins(scene.local?.coins || 0);
+    if (hudInterval) clearInterval(hudInterval);
+    hudInterval = setInterval(() => {
+      if (active && scene && trapMenuRef) trapMenuRef.refreshCoins(scene.local?.coins || 0);
     }, 1000);
   }
 
   function stop() {
     active = false;
+    mobileInput.left = mobileInput.right = mobileInput.jump = false;
+    if (hudInterval) { clearInterval(hudInterval); hudInterval = null; }
     document.getElementById('hud').classList.add('hidden');
     document.getElementById('trap-menu').classList.add('hidden');
     document.getElementById('chat-overlay').classList.add('hidden');

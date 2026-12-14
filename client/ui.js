@@ -42,7 +42,7 @@ const GameUI = (() => {
 
     btnCreate.addEventListener('click', () => {
       const name = inpName.value.trim();
-      if (!name) return setErr('Iltimos, ismingizni kiriting 🙂');
+      if (!name) return setErr('Iltimos, ismingizni kiriting');
       Socket.connect();
       setErr('');
       Socket.emit('create_room', { name }, (res) => {
@@ -59,7 +59,7 @@ const GameUI = (() => {
     btnJoin.addEventListener('click', () => {
       const name = inpName.value.trim();
       const code = inpCode.value.trim().toUpperCase();
-      if (!name) return setErr('Iltimos, ismingizni kiriting 🙂');
+      if (!name) return setErr('Iltimos, ismingizni kiriting');
       if (code.length !== 4) return setErr('4 harfli xona kodini kiriting');
       Socket.connect();
       setErr('');
@@ -223,16 +223,14 @@ const GameUI = (() => {
     const btnHome = document.getElementById('btn-home');
     const rematchStatus = document.getElementById('rematch-status');
 
+    btnRematch.disabled = false;
+    btnRematch.textContent = 'Rematch';
     btnRematch.onclick = () => {
       Socket.emit('rematch');
       btnRematch.disabled = true;
       btnRematch.textContent = 'Tayyor!';
     };
     btnHome.onclick = () => location.reload();
-
-    Socket.on('player_ready', ({ name }) => {
-      toast(escHtml(name) + ' rematchga tayyor!');
-    });
   }
 
   /* ============================================================
@@ -250,6 +248,10 @@ const GameUI = (() => {
     players: [],
     gameData: null,
   };
+
+  Socket.on('player_ready', ({ name }) => {
+    toast(escHtml(name) + ' rematchga tayyor!');
+  });
 
   // Socket global hodisalar
   Socket.on('game_over', ({ rankings }) => {

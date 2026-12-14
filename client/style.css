@@ -153,8 +153,17 @@ input[type="text"]:focus { border-color: var(--accent); }
 #hud-chaos { color: var(--accent2); }
 #hud-timer { margin-left: auto; }
 
+#hud-progress {
+  position: absolute; top: 58px; left: 50%; transform: translateX(-50%);
+  width: min(480px, 44vw); height: 18px; overflow: hidden;
+  border: 1px solid #44446e; border-radius: 999px;
+  background: rgba(13,13,26,.82);
+}
+#hud-progress-fill { height: 100%; width: 0; background: linear-gradient(90deg, #2ed573, #ffa502); transition: width .15s linear; }
+#hud-progress-text { position: absolute; inset: 0; display: grid; place-items: center; font-size: .66rem; font-weight: 800; color: #fff; }
+
 #hud-players {
-  position: absolute; top: 60px; left: 10px;
+  position: absolute; top: 82px; left: 10px;
   display: flex; flex-direction: column; gap: 4px;
   font-size: .78rem;
 }
@@ -278,3 +287,68 @@ input[type="text"]:focus { border-color: var(--accent); }
 }
 .toast.warn { border-color: var(--accent2); }
 @keyframes toastIn { from { opacity: 0; transform: translateY(-10px);} to { opacity: 1; transform: none; } }
+
+/* ---------- Mobil boshqaruv ---------- */
+#mobile-controls {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 38;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.mobile-move,
+.mobile-actions {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  pointer-events: auto;
+}
+.mobile-move { left: max(14px, env(safe-area-inset-left)); }
+.mobile-actions { right: max(14px, env(safe-area-inset-right)); }
+.mobile-btn {
+  min-width: 68px;
+  height: 62px;
+  padding: 0 12px;
+  border: 1px solid rgba(255,255,255,.34);
+  border-radius: 18px;
+  background: rgba(22,22,46,.82);
+  color: #fff;
+  font-weight: 800;
+  font-size: .76rem;
+  box-shadow: 0 6px 24px rgba(0,0,0,.32);
+  touch-action: none;
+}
+.mobile-btn.pressed,
+.mobile-btn:active { background: rgba(255,71,87,.9); transform: scale(.96); }
+.mobile-jump { width: 82px; height: 82px; border-radius: 50%; background: rgba(255,71,87,.76); }
+.mobile-small { min-width: 58px; height: 48px; padding: 0 8px; font-size: .68rem; }
+
+@media (hover: none), (pointer: coarse), (max-width: 820px) {
+  #mobile-controls { display: block; }
+  #hud-top { gap: 5px; top: 6px; left: 6px; right: 6px; }
+  .hud-item { padding: 6px 9px; font-size: .78rem; }
+  #hud-progress { top: 45px; width: min(360px, 50vw); height: 15px; }
+  #hud-players { top: 70px; left: 6px; max-height: 28vh; overflow: hidden; }
+  #hud-effects { bottom: 112px; left: 8px; }
+  #trap-menu { bottom: 112px; width: min(96vw, 560px); overflow-x: auto; }
+  #trap-list { min-width: max-content; }
+  .trap-item { width: 72px; padding: 8px 5px; }
+  #chat-overlay { top: 48px; right: 6px; width: min(92vw, 320px); }
+  .lobby-body { grid-template-columns: 1fr; min-height: 0; overflow-y: auto; }
+  .lobby-wrap { max-height: 96vh; padding: 16px; }
+  .lobby-players, .lobby-chat { min-height: 210px; }
+  .podium-box { padding: 22px 14px; }
+}
+
+@media (max-width: 560px) {
+  .mobile-move, .mobile-actions { gap: 6px; }
+  .mobile-btn { min-width: 58px; height: 56px; font-size: .66rem; }
+  .mobile-jump { width: 72px; height: 72px; }
+  .mobile-small { min-width: 48px; height: 42px; padding: 0 5px; font-size: .58rem; }
+  #hud-players .hp-row { min-width: 112px; padding: 3px 7px; }
+}

@@ -42,11 +42,12 @@ io.on('connection', (socket) => {
   console.log('[+] Ulandi:', socket.id);
 
   /* -------------------- Xona yaratish -------------------- */
-  socket.on('create_room', ({ name }, cb) => {
+  socket.on('create_room', ({ name } = {}, cb) => {
     getOrCleanRooms();
     if (rooms.size >= MAX_ROOMS) return cb?.({ ok: false, error: 'Juda ko\'p xona, keyinroq urinib ko\'ring' });
 
-    const room = new GameRoom(null, io);
+    let room = new GameRoom(null, io);
+    while (rooms.has(room.code)) room = new GameRoom(null, io);
     const result = room.addPlayer(socket.id, name);
     if (!result.ok) return cb?.({ ok: false, error: result.error });
 
@@ -64,7 +65,7 @@ io.on('connection', (socket) => {
   });
 
   /* -------------------- Xonaga kirish -------------------- */
-  socket.on('join_room', ({ name, roomCode }, cb) => {
+  socket.on('join_room', ({ name, roomCode } = {}, cb) => {
     const code = (roomCode || '').toUpperCase().trim();
     const room = rooms.get(code);
     if (!room) return cb?.({ ok: false, error: 'Xona topilmadi: ' + code });
@@ -102,21 +103,29 @@ io.on('connection', (socket) => {
   });
 
   /* -------------------- Harakat yangilash -------------------- */
-  socket.on('player_move', (data) => {
+  socket.on('player_move', (data = {}) => {
     const room = findRoomBySocket(socket.id);
-    if (!room) return;
+    if (!room || room.state !== 'playing') return;
     const p = room.players.get(socket.id);
-    if (!p || p.finished) return;
-    // Avtoritar server: faqat client ma'lumotini qabul qilib, boshqalarga yuboring
-    if (data.x != null) p.x = data.x;
-    if (data.y != null) p.y = data.y;
-    if (data.vx != null) p.vx = data.vx;
-    if (data.vy != null) p.vy = data.vy;
-    if (data.dir != null) p.dir = data.dir;
+    if (!p || p.finished || p.dead || Date.now() < room.startedAt) return;
+
+    const x = Number(data.x), y = Number(data.y);
+    const vx = Number(data.vx), vy = Number(data.vy);
+    if (![x, y, vx, vy].every(Number.isFinite)) return;
+    if (Math.abs(x - p.x) > 420 || Math.abs(y - p.y) > 500) return;
+
+    const maxX = room.map.width * room.map.tileSize;
+    const maxY = room.map.height * room.map.tileSize + 160;
+    p.x = Math.max(0, Math.min(maxX, x));
+    p.y = Math.max(-200, Math.min(maxY, y));
+    p.vx = Math.max(-900, Math.min(900, vx));
+    p.vy = Math.max(-1200, Math.min(1600, vy));
+    p.dir = data.dir === -1 ? -1 : 1;
+    p.lastMoveAt = Date.now();
   });
 
   /* -------------------- Tuzoq qo'yish -------------------- */
-  socket.on('place_trap', (data, cb) => {
+  socket.on('place_trap', (data = {}, cb) => {
     const room = findRoomBySocket(socket.id);
     if (!room) return cb?.({ ok: false, error: 'Xonangiz topilmadi' });
     const result = room.placeTrap(socket.id, data);
@@ -130,32 +139,38 @@ io.on('connection', (socket) => {
   });
 
   /* -------------------- Tuzoq effekti -------------------- */
-  socket.on('trap_effect', (data) => {
+  socket.on('trap_effect', (data = {}) => {
     const room = findRoomBySocket(socket.id);
     if (room) room.applyTrapEffect(socket.id, data);
   });
 
   /* -------------------- Coin yig'ish -------------------- */
-  socket.on('collect_coin', ({ coinId }) => {
+  socket.on('collect_coin', ({ coinId } = {}) => {
     const room = findRoomBySocket(socket.id);
     if (room) room.collectCoin(socket.id, coinId);
   });
 
   /* -------------------- Power-up olish -------------------- */
-  socket.on('collect_powerup', ({ puId }) => {
+  socket.on('collect_powerup', ({ puId } = {}) => {
     const room = findRoomBySocket(socket.id);
     if (room) room.collectPowerup(socket.id, puId);
+  });
+
+  /* -------------------- Checkpoint -------------------- */
+  socket.on('checkpoint_reached', ({ checkpointId } = {}) => {
+    const room = findRoomBySocket(socket.id);
+    if (room) room.reachCheckpoint(socket.id, checkpointId);
   });
 
   /* -------------------- Finish -------------------- */
   socket.on('player_finish', (_, cb) => {
     const room = findRoomBySocket(socket.id);
-    if (room) room.playerFinish(socket.id);
-    cb?.({ ok: true });
+    const ok = room ? room.playerFinish(socket.id) : false;
+    cb?.({ ok });
   });
 
   /* -------------------- Chat -------------------- */
-  socket.on('chat_msg', ({ text }) => {
+  socket.on('chat_msg', ({ text } = {}) => {
     const room = findRoomBySocket(socket.id);
     if (!room) return;
     const p = room.players.get(socket.id);

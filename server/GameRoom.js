@@ -24,8 +24,13 @@ class GameRoom {
     this.coins = [];              // aktiv coinlar {id, x, y, taken}
     this.powerups = [];           // aktiv power-uplar
     this.rankings = [];           // finish tartibi
-    this.chaos = null;            // {type, endsAt}
+    this.chaos = null;
+    this.chaosWarning = null;
+    this.lastChaosType = null;
     this.nextChaosAt = 0;
+    this.startedAt = 0;
+    this.matchEndsAt = 0;
+    this.overtimeEndsAt = 0;
     this._tickTimer = null;
     this._chaosTimer = null;
     this._powerupTimer = null;
@@ -71,74 +76,107 @@ class GameRoom {
   /** Procedural xarita yaratish — zamin, platformalar, spike/lava, coin joylari */
   generateMap() {
     const W = C.MAP_WIDTH, H = C.MAP_HEIGHT;
-    const tiles = [];
-    for (let y = 0; y < H; y++) tiles.push(new Array(W).fill(0));
+    const tiles = Array.from({ length: H }, () => new Array(W).fill(0));
+    const checkpointColumns = Array.from(
+      { length: C.CHECKPOINT_COUNT },
+      (_, i) => Math.floor(((i + 1) * W) / (C.CHECKPOINT_COUNT + 1))
+    );
+    const isSafeColumn = (x, radius = 5) =>
+      x < 10 || x > W - 10 || checkpointColumns.some(cp => Math.abs(cp - x) <= radius);
 
-    // Pastki qatlam: yer (har tile uchun balandlik 2 qatlam)
+    // Silliq tepaliklar: balandlik bir qadamdan ko'p o'zgarmaydi.
     const groundHeights = [];
-    let gh = 2;
+    let height = 2;
     for (let x = 0; x < W; x++) {
-      if (x > 4 && x < W - 4 && Math.random() < 0.22) gh = 2 + Math.floor(Math.random() * 3); // tepaliklar
-      else if (Math.random() < 0.1) gh = 2;
-      groundHeights.push(gh);
-    }
-    groundHeights[0] = 2; groundHeights[W - 1] = 2;
-
-    for (let x = 0; x < W; x++) {
-      const h = groundHeights[x];
-      for (let y = H - h; y < H; y++) tiles[y][x] = 1;
+      if (!isSafeColumn(x, 4) && Math.random() < 0.16) {
+        height = Math.max(2, Math.min(4, height + (Math.random() < 0.5 ? -1 : 1)));
+      }
+      if (isSafeColumn(x, 4)) height = 2;
+      groundHeights.push(height);
+      for (let y = H - height; y < H; y++) tiles[y][x] = 1;
     }
 
-    // Uchsuz tuynuklar (xavfli sakrash joylari)
-    for (let i = 0; i < 10; i++) {
-      const gx = 15 + Math.floor(Math.random() * (W - 30));
-      const w = 1 + Math.floor(Math.random() * 2);
-      for (let dx = 0; dx < w; dx++) for (let y = 0; y < H; y++) tiles[y][gx + dx] = 0;
-    }
-
-    // Suzuvchi platformalar (2-qatlam)
-    for (let i = 0; i < 26; i++) {
-      const px = 8 + Math.floor(Math.random() * (W - 16));
-      const py = 6 + Math.floor(Math.random() * (H - 10));
-      const len = 2 + Math.floor(Math.random() * 3);
-      for (let dx = 0; dx < len && px + dx < W - 2; dx++) tiles[py][px + dx] = 2;
-    }
-
-    // Spike (3) va lava (4) bo'laklari
-    for (let i = 0; i < 14; i++) {
+    // Sakrab o'tish mumkin bo'lgan 1-2 tilelik chuqurlar.
+    const gapCount = Math.floor(W / 11);
+    const gapColumns = new Set();
+    for (let i = 0; i < gapCount; i++) {
       const gx = 12 + Math.floor(Math.random() * (W - 24));
-      // zamin ustiga qo'yish
-      let gy = -1;
-      for (let y = H - 1; y >= 0; y--) { if (tiles[y][gx] === 1) { gy = y - 1; break; } }
-      if (gy > 2 && gy < H - 1 && tiles[gy][gx] === 0) {
-        tiles[gy][gx] = Math.random() < 0.6 ? 3 : 4;
+      if (isSafeColumn(gx, 5) || [...gapColumns].some(col => Math.abs(col - gx) < 4)) continue;
+      const gapWidth = 1 + Math.floor(Math.random() * 2);
+      for (let dx = 0; dx < gapWidth && gx + dx < W - 8; dx++) {
+        gapColumns.add(gx + dx);
+        for (let y = 0; y < H; y++) tiles[y][gx + dx] = 0;
       }
     }
 
-    // Spawn nuqtalar — boshlanishda yonma-yon
-    const spawnPoints = [];
-    for (let i = 0; i < C.MAX_PLAYERS; i++) {
-      spawnPoints.push({ x: 1 + (i % 5), y: H - 4 });
+    // Yuqori yo'llar va coin uchun xavfli alternativ platformalar.
+    const platformCount = Math.floor(W / 4);
+    for (let i = 0; i < platformCount; i++) {
+      const px = 9 + Math.floor(Math.random() * (W - 18));
+      if (isSafeColumn(px, 4)) continue;
+      const py = 8 + Math.floor(Math.random() * 6);
+      const len = 2 + Math.floor(Math.random() * 4);
+      for (let dx = 0; dx < len && px + dx < W - 5; dx++) {
+        if (tiles[py][px + dx] === 0) tiles[py][px + dx] = 2;
+      }
     }
 
-    // Coin joylari — yuqoridan pastga skanerlab, eng yuqori qattiq sirt ustidagi bo'sh katak
-    const coinSpots = [];
-    for (let i = 0; i < 45; i++) {
-      const gx = 6 + Math.floor(Math.random() * (W - 12));
-      let gy = -1;
+    // Xavflar safe-zone va checkpointlardan uzoqda turadi.
+    const hazardCount = Math.floor(W / 7);
+    for (let i = 0; i < hazardCount; i++) {
+      const gx = 12 + Math.floor(Math.random() * (W - 24));
+      if (isSafeColumn(gx, 4)) continue;
+      let surface = -1;
       for (let y = 1; y < H; y++) {
-        const t = tiles[y][gx];
-        if (t === 1 || t === 2) { gy = y - 1; break; }
+        if (tiles[y][gx] === 1) { surface = y - 1; break; }
       }
-      if (gy > 1 && tiles[gy][gx] === 0 && tiles[gy - 1]?.[gx] !== 3 && tiles[gy - 1]?.[gx] !== 4) {
+      if (surface > 3 && tiles[surface][gx] === 0) {
+        tiles[surface][gx] = Math.random() < 0.7 ? 3 : 4;
+      }
+    }
+
+    const spawnPoints = Array.from({ length: C.MAX_PLAYERS }, (_, i) => ({
+      x: 1 + (i % 5),
+      y: H - 3 - Math.floor(i / 5),
+    }));
+
+    const surfaceAbove = (x) => {
+      for (let y = 1; y < H; y++) {
+        if (tiles[y][x] === 1 || tiles[y][x] === 2) return y - 1;
+      }
+      return H - 4;
+    };
+
+    const checkpoints = checkpointColumns.map((x, index) => ({
+      id: 'cp' + index,
+      x,
+      y: surfaceAbove(x),
+      index,
+    }));
+
+    // Takrorlanmaydigan coinlar: xavfli yuqori yo'llarda ikki baravar ko'p imkoniyat.
+    const coinSpots = [];
+    const usedCoinSpots = new Set();
+    const coinAttempts = Math.floor(W * 0.75);
+    for (let i = 0; i < coinAttempts; i++) {
+      const gx = 6 + Math.floor(Math.random() * (W - 12));
+      const gy = surfaceAbove(gx);
+      const key = gx + ':' + gy;
+      if (gy > 1 && tiles[gy][gx] === 0 && !usedCoinSpots.has(key)) {
+        usedCoinSpots.add(key);
         coinSpots.push({ x: gx, y: gy });
       }
     }
 
+    const finishX = W - 3;
     this.map = {
-      width: W, height: H, tileSize: C.TILE_SIZE,
-      tiles, spawnPoints,
-      finishLine: { x: W - 3, y: H - 4 },
+      width: W,
+      height: H,
+      tileSize: C.TILE_SIZE,
+      tiles,
+      spawnPoints,
+      checkpoints,
+      finishLine: { x: finishX, y: surfaceAbove(finishX) },
       coinSpots,
     };
     return this.map;
@@ -172,12 +210,19 @@ class GameRoom {
     }
 
     this.state = 'playing';
-    this.nextChaosAt = Date.now() + C.CHAOS_MIN_INTERVAL + Math.random() * (C.CHAOS_MAX_INTERVAL - C.CHAOS_MIN_INTERVAL);
+    this.startedAt = Date.now() + C.START_DELAY;
+    this.matchEndsAt = this.startedAt + C.MATCH_DURATION;
+    this.overtimeEndsAt = 0;
+    this.chaos = null;
+    this.chaosWarning = null;
+    this.nextChaosAt = this.startedAt + C.CHAOS_MIN_INTERVAL + Math.random() * (C.CHAOS_MAX_INTERVAL - C.CHAOS_MIN_INTERVAL);
 
     this.broadcast('game_start', {
       map: this.map,
       players: [...this.players.values()].map(p => p.toState()),
       hostId: this.hostId,
+      startsAt: this.startedAt,
+      matchEndsAt: this.matchEndsAt,
     });
 
     this.startLoops();
@@ -222,7 +267,7 @@ class GameRoom {
         p.dead = false;
         p.respawnAt = 0;
         p.x = p.spawn.x;
-        p.y = p.spawn.y - 40;
+        p.y = p.spawn.y;
         p.vy = 0; p.vx = 0;
         this.broadcast('player_respawn', { id: p.id, x: p.x, y: p.y });
       }
@@ -235,52 +280,88 @@ class GameRoom {
       this.broadcast('traps_state', this.traps.map(t => this.trapToClient(t)));
     }
 
-    // Chaos event tekshiruvi
+    // Match va overtime vaqti
+    if (now >= this.matchEndsAt || (this.overtimeEndsAt && now >= this.overtimeEndsAt)) {
+      this.finishGame();
+      return;
+    }
+
+    // Chaos eventdan oldin ogohlantirish
+    if (!this.chaos && !this.chaosWarning && now >= this.nextChaosAt - C.CHAOS_WARNING_TIME) {
+      this.chaosWarning = { startsAt: this.nextChaosAt };
+      this.broadcast('chaos_warning', { startsIn: C.CHAOS_WARNING_TIME });
+    }
     if (this.chaos && this.chaos.endsAt <= now) {
       this.broadcast('chaos_end', { type: this.chaos.type });
       this.chaos = null;
     }
-    if (!this.chaos && now >= this.nextChaosAt) {
-      this.triggerChaos();
-    }
+    if (!this.chaos && now >= this.nextChaosAt) this.triggerChaos();
 
-    // game_state
     this.broadcast('game_state', {
       players: [...this.players.values()].map(p => p.toState()),
       traps: this.traps.map(t => this.trapToClient(t)),
       chaos: this.chaos ? { type: this.chaos.type, endsAt: this.chaos.endsAt } : null,
+      matchEndsAt: this.matchEndsAt,
+      overtimeEndsAt: this.overtimeEndsAt,
     });
   }
 
   /* ------------------------------ Tuzoqlar ------------------------------ */
 
-  placeTrap(socketId, { type, x, y }) {
+  placeTrap(socketId, payload = {}) {
     const p = this.players.get(socketId);
+    const { type, x, y } = payload;
     if (!p || this.state !== 'playing' || p.dead || p.finished) return { ok: false, error: 'Hozir tuzoq qo\'yib bo\'lmaydi' };
     const cfg = C.TRAPS[type];
     if (!cfg) return { ok: false, error: 'Noma\'lum tuzoq' };
+    if (Date.now() < this.startedAt) return { ok: false, error: 'Startni kuting' };
+    if (Date.now() - p.lastTrapAt < C.TRAP_COOLDOWN) return { ok: false, error: 'Tuzoq hali tayyor emas' };
     if (p.coins < cfg.price) return { ok: false, error: 'Coin yetarli emas! (' + cfg.price + ' kerak)' };
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: 'Noto\'g\'ri joy' };
 
-    // Tuzoqni faqat o'yinchining yaqiniga qo'yish mumkin (anti-cheat)
-    const maxDist = 12 * C.TILE_SIZE;
-    const tx = x, ty = y;
-    if (Math.abs(tx - p.x) > maxDist || Math.abs(ty - p.y) > maxDist) {
-      return { ok: false, error: 'Juda uzoqqa qo\'yishga urinmoqdasiz' };
+    const activeOwned = this.traps.filter(t => t.owner === socketId).length;
+    if (activeOwned >= C.MAX_ACTIVE_TRAPS_PER_PLAYER) {
+      return { ok: false, error: 'Bir vaqtda ko\'pi bilan ' + C.MAX_ACTIVE_TRAPS_PER_PLAYER + ' ta tuzoq' };
     }
+
+    const tileX = Math.max(1, Math.min(this.map.width - 2, Math.floor(x / C.TILE_SIZE)));
+    const snappedX = tileX * C.TILE_SIZE + C.TILE_SIZE / 2;
+    if (Math.abs(snappedX - p.x) > 5 * C.TILE_SIZE) return { ok: false, error: 'Tuzoq juda uzoqda' };
+
+    const safe = C.TRAP_SAFE_ZONE_TILES * C.TILE_SIZE;
+    const finishX = this.map.finishLine.x * C.TILE_SIZE;
+    const nearCheckpoint = this.map.checkpoints.some(cp => Math.abs(snappedX - cp.x * C.TILE_SIZE) < safe / 2);
+    if (snappedX < safe || Math.abs(snappedX - finishX) < safe || nearCheckpoint) {
+      return { ok: false, error: 'Bu xavfsiz hududga tuzoq qo\'yib bo\'lmaydi' };
+    }
+
+    const groundRows = [];
+    for (let row = 1; row < this.map.height; row++) {
+      const tile = this.map.tiles[row][tileX];
+      const validSurface = type === 'hole' ? tile === 1 : (tile === 1 || tile === 2);
+      if (validSurface) groundRows.push(row);
+    }
+    const groundRow = groundRows.sort((a, b) =>
+      Math.abs(a * C.TILE_SIZE + C.TILE_SIZE / 2 - y) -
+      Math.abs(b * C.TILE_SIZE + C.TILE_SIZE / 2 - y)
+    )[0] ?? -1;
+    if (groundRow < 0) return { ok: false, error: 'Bu joyda zamin yo\'q' };
 
     p.coins -= cfg.price;
     p.trapsPlaced++;
-
+    p.lastTrapAt = Date.now();
     const trap = {
       id: 't' + Math.random().toString(36).slice(2, 9),
-      type, owner: socketId,
-      x: tx, y: ty,
+      type,
+      owner: socketId,
+      x: snappedX,
+      y: groundRow * C.TILE_SIZE + C.TILE_SIZE / 2,
       placedAt: Date.now(),
       duration: cfg.duration,
     };
     this.traps.push(trap);
     this.broadcast('trap_placed', this.trapToClient(trap));
-    return { ok: true, coins: p.coins };
+    return { ok: true, coins: p.coins, trap: this.trapToClient(trap) };
   }
 
   trapToClient(t) {
@@ -303,7 +384,11 @@ class GameRoom {
   collectCoin(socketId, coinId) {
     const p = this.players.get(socketId);
     const coin = this.coins.find(c => c.id === coinId && !c.taken);
-    if (!p || !coin || this.state !== 'playing' || p.dead || p.finished) return;
+    if (!p || !coin || this.state !== 'playing' || Date.now() < this.startedAt || p.dead || p.finished) return;
+    const coinX = coin.x * C.TILE_SIZE + C.TILE_SIZE / 2;
+    const coinY = coin.y * C.TILE_SIZE + C.TILE_SIZE / 2;
+    const magnetRadius = p.effects.magnet > Date.now() ? 7 * C.TILE_SIZE : 3 * C.TILE_SIZE;
+    if (Math.hypot(p.x - coinX, p.y - coinY) > magnetRadius) return;
     coin.taken = true;
     p.coins += C.COIN_VALUE;
     p.coinCount++;
@@ -320,7 +405,10 @@ class GameRoom {
   collectPowerup(socketId, puId) {
     const p = this.players.get(socketId);
     const pu = this.powerups.find(u => u.id === puId && !u.taken);
-    if (!p || !pu || this.state !== 'playing' || p.dead || p.finished) return;
+    if (!p || !pu || this.state !== 'playing' || Date.now() < this.startedAt || p.dead || p.finished) return;
+    const puX = pu.x * C.TILE_SIZE + C.TILE_SIZE / 2;
+    const puY = pu.y * C.TILE_SIZE + C.TILE_SIZE / 2;
+    if (Math.hypot(p.x - puX, p.y - puY) > 3 * C.TILE_SIZE) return;
     pu.taken = true;
     this.powerups = this.powerups.filter(u => u.id !== puId);
     const now = Date.now();
@@ -331,11 +419,24 @@ class GameRoom {
     this.broadcast('powerup_taken', { id: puId, by: p.id, type: pu.type });
   }
 
+  reachCheckpoint(socketId, checkpointId) {
+    const p = this.players.get(socketId);
+    const cp = this.map?.checkpoints?.find(item => item.id === checkpointId);
+    if (!p || !cp || Date.now() < this.startedAt || p.dead || p.finished || cp.index <= p.checkpointIndex) return false;
+    const cpX = cp.x * C.TILE_SIZE + C.TILE_SIZE / 2;
+    const cpY = cp.y * C.TILE_SIZE;
+    if (Math.hypot(p.x - cpX, p.y - cpY) > 5 * C.TILE_SIZE) return false;
+    p.checkpointIndex = cp.index;
+    p.spawn = { x: cpX, y: cpY };
+    this.broadcast('checkpoint_activated', { id: p.id, checkpointId, index: cp.index });
+    return true;
+  }
+
   /** Tuzoq ta'sirini o'yinchiga qo'llash (muz, shamol, kapkon, olov — client hisoblab yuboradi) */
   applyTrapEffect(socketId, { trapId, effect }) {
     const p = this.players.get(socketId);
     const trap = this.traps.find(t => t.id === trapId);
-    if (!p || !trap) return;
+    if (!p || !trap || trap.type !== effect || p.dead || p.finished) return;
 
     // Shield bo'lsa — himoya, bir marta sarflanadi
     if (p.effects.shield && effect !== 'walk') {
@@ -351,7 +452,7 @@ class GameRoom {
     } else if (effect === 'ice') {
       // faqat sirpanish — client tomonida
     } else if (effect === 'wind') {
-      p.x -= 5 * C.TILE_SIZE; // orqaga 5 tile
+      p.x = Math.max(0, p.x - 5 * C.TILE_SIZE); // orqaga 5 tile
       p.vy = -300;
       this.broadcast('player_blown', { id: p.id, x: p.x });
     } else if (effect === 'cage') {
@@ -369,11 +470,10 @@ class GameRoom {
 
   playerFinish(socketId) {
     const p = this.players.get(socketId);
-    if (!p || this.state !== 'playing' || p.finished) return;
-    // Anti-cheat: finish chizig'iga yaqin bo'lishi kerak
+    if (!p || this.state !== 'playing' || p.finished || p.dead) return false;
     const fx = this.map.finishLine.x * C.TILE_SIZE;
     const fy = this.map.finishLine.y * C.TILE_SIZE;
-    if (Math.abs(p.x - fx) > 8 * C.TILE_SIZE || Math.abs(p.y - fy) > 12 * C.TILE_SIZE) return;
+    if (Math.abs(p.x - fx) > 5 * C.TILE_SIZE || Math.abs(p.y - fy) > 8 * C.TILE_SIZE) return false;
 
     p.finished = true;
     p.rank = this.rankings.length + 1;
@@ -381,8 +481,15 @@ class GameRoom {
     this.rankings.push(p.id);
     this.broadcast('player_finished', { id: p.id, rank: p.rank, name: p.name });
 
-    const alive = [...this.players.values()].filter(pl => !pl.finished && !pl.dead).length;
-    if (this.rankings.length >= C.FINISH_TOP || alive === 0) this.finishGame();
+    if (this.rankings.length === 1 && this.players.size > 1) {
+      this.overtimeEndsAt = Date.now() + C.OVERTIME_DURATION;
+      this.broadcast('overtime_started', { endsAt: this.overtimeEndsAt });
+    }
+
+    const remaining = [...this.players.values()].filter(pl => !pl.finished).length;
+    const target = Math.min(C.FINISH_TOP, this.players.size);
+    if (this.rankings.length >= target || remaining === 0) this.finishGame();
+    return true;
   }
 
   finishGame() {
@@ -392,30 +499,34 @@ class GameRoom {
     this.broadcast('chaos_end', { type: this.chaos?.type });
     this.chaos = null;
 
-    // Ballar: finish qilmaganlarga 0
-    for (const p of this.players.values()) {
-      if (!p.finished) { p.rank = null; p.score = 0; }
-    }
+    const finished = [...this.players.values()]
+      .filter(p => p.finished)
+      .sort((a, b) => a.rank - b.rank);
+    const unfinished = [...this.players.values()]
+      .filter(p => !p.finished)
+      .sort((a, b) => b.x - a.x);
+    const ordered = [...finished, ...unfinished];
 
-    // Coin bonusi: har 5 coin = +10 ball
-    for (const p of this.players.values()) {
-      p.score += Math.floor(p.coinCount / 5) * 10;
-    }
+    ordered.forEach((p, index) => {
+      p.rank = index + 1;
+      const placementScore = C.SCORES[index] || Math.max(0, 150 - index * 20);
+      const coinBonus = Math.floor(p.coinCount / 5) * 10;
+      p.score = placementScore + coinBonus;
+    });
 
-    const rankings = [...this.players.values()]
-      .sort((a, b) => (b.score - a.score) || ((a.rank || 99) - (b.rank || 99)))
-      .map(p => p.toLobby());
-
-    this.broadcast('game_over', { rankings });
+    this.broadcast('game_over', { rankings: ordered.map(p => p.toLobby()) });
   }
 
   /* --------------------------------- Chaos --------------------------------- */
 
   triggerChaos() {
-    const types = ['flip', 'low_gravity', 'coin_rain', 'darkness', 'speed_rush'];
+    const allTypes = ['flip', 'low_gravity', 'coin_rain', 'darkness', 'speed_rush'];
+    const types = allTypes.filter(item => item !== this.lastChaosType);
     const durations = { flip: 10000, low_gravity: 12000, coin_rain: 5000, darkness: 8000, speed_rush: 6000 };
     const type = types[Math.floor(Math.random() * types.length)];
     const duration = durations[type];
+    this.lastChaosType = type;
+    this.chaosWarning = null;
     this.chaos = { type, endsAt: Date.now() + duration };
     this.nextChaosAt = this.chaos.endsAt + C.CHAOS_MIN_INTERVAL + Math.random() * (C.CHAOS_MAX_INTERVAL - C.CHAOS_MIN_INTERVAL);
     this.broadcast('chaos_event', { type, duration });

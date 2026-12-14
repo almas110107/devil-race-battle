@@ -32,7 +32,7 @@
       <button id="btn-join" class="btn btn-secondary">Xonaga kirish</button>
 
       <p id="home-error" class="error-msg"></p>
-      <p class="hint">Boshqaruv: A/D yoki strelkalar — harakat, W/Space — sakrash, Q — tuzoq menyusi, T — chat</p>
+      <p class="hint">Kompyuter: A/D — harakat, W/Space — sakrash, Q — tuzoq, T — chat. Telefon: ekrandagi tugmalar; yon holatda o'ynash qulayroq.</p>
     </div>
   </div>
 
@@ -60,7 +60,7 @@
           <div id="lobby-chat-log" class="chat-log"></div>
           <div class="chat-input-row">
             <input id="lobby-chat-input" type="text" maxlength="120" placeholder="Xabar yozing..." />
-            <button id="btn-lobby-send">➤</button>
+            <button id="btn-lobby-send">Yuborish</button>
           </div>
         </div>
       </div>
@@ -84,6 +84,10 @@
         <div class="hud-item"><span id="hud-rank">-</span></div>
         <div class="hud-item" id="hud-chaos"></div>
         <div class="hud-item hud-timer" id="hud-timer"></div>
+      </div>
+      <div id="hud-progress">
+        <div id="hud-progress-fill"></div>
+        <span id="hud-progress-text">0%</span>
       </div>
       <div id="hud-players"></div>
       <div id="hud-effects"></div>
@@ -117,12 +121,25 @@
     <div id="finish-banner" class="hidden">
       <h2 id="finish-text">Finish!</h2>
     </div>
+    <!-- Mobil boshqaruv -->
+    <div id="mobile-controls" aria-label="Mobil boshqaruv">
+      <div class="mobile-move">
+        <button id="mobile-left" class="mobile-btn" aria-label="Chapga">CHAP</button>
+        <button id="mobile-right" class="mobile-btn" aria-label="O'ngga">O'NG</button>
+      </div>
+      <div class="mobile-actions">
+        <button id="mobile-chat" class="mobile-btn mobile-small">CHAT</button>
+        <button id="mobile-trap" class="mobile-btn mobile-small">TUZOQ</button>
+        <button id="mobile-place" class="mobile-btn mobile-small">QO'Y</button>
+        <button id="mobile-jump" class="mobile-btn mobile-jump">SAKRA</button>
+      </div>
+    </div>
   </div>
 
   <!-- ================= PODYUM ================= -->
   <div id="screen-podium" class="screen">
     <div class="podium-box">
-      <h1 class="title">🏆 Natijalar</h1>
+      <h1 class="title">Natijalar</h1>
       <div id="podium-stand"></div>
       <div id="podium-stats"></div>
       <div class="podium-actions">

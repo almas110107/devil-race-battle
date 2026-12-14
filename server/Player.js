@@ -28,6 +28,9 @@ class Player {
     this.rank = null;
     this.dead = false;
     this.respawnAt = 0;
+    this.lastTrapAt = 0;
+    this.lastMoveAt = Date.now();
+    this.checkpointIndex = -1;
 
     // Faol effektlar (power-up / tuzoq)
     this.effects = {
@@ -55,6 +58,9 @@ class Player {
     this.rank = null;
     this.dead = false;
     this.respawnAt = 0;
+    this.lastTrapAt = 0;
+    this.lastMoveAt = Date.now();
+    this.checkpointIndex = -1;
     this.effects = { shield: false, speed: 0, ghost: 0, magnet: 0, frozen: 0 };
   }
 
@@ -72,6 +78,7 @@ class Player {
       dead: this.dead,
       finished: this.finished,
       rank: this.rank,
+      checkpointIndex: this.checkpointIndex,
       effects: this.effects,
     };
   }
